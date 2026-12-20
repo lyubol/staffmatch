@@ -170,7 +170,7 @@ Serverless compute only; one active pipeline per pipeline type; up to 5 concurre
 - Whether `agents.deploy` fits the serving endpoint quota.
 - ABAC status; whether row filters carry through to the AI Search index.
 - Whether a file-arrival trigger works on a volume.
-- Whether the AI Search endpoint and Genie can be created from bundles or need a setup notebook.
+- Whether `catalogs`, `vector_search_*` and `genie_*` bundle resources deploy on Free Edition (they exist in the CLI v1.32 schema).
 
 ## 10. Interview map
 
@@ -193,3 +193,4 @@ Serverless compute only; one active pipeline per pipeline type; up to 5 concurre
 | Date | Change | Why |
 | --- | --- | --- |
 | 2026-12-19 | Initial design agreed | Starting point |
+| 2026-12-19 | AI Search, Genie and catalog move into the bundle where Free Edition allows | CLI v1.32 schema supports them; fewer setup notebooks |
