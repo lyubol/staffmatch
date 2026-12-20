@@ -1,0 +1,21 @@
+# Root file of the StaffMatch bundle. Run bundle commands from this folder.
+# Docs: https://docs.databricks.com/aws/en/dev-tools/bundles/settings
+
+bundle:
+  name: staffmatch
+
+# Resource definitions live in separate files so this one stays short.
+include:
+  - resources/*.yml
+
+variables:
+  catalog:
+    description: Unity Catalog catalog that holds all StaffMatch schemas.
+    default: staffmatch_dev
+
+targets:
+  dev:
+    mode: development
+    default: true
+    # No workspace.host: the repo is public, so the workspace comes from
+    # the CLI profile. Always run with -p DEFAULT.
