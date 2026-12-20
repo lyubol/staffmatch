@@ -24,26 +24,31 @@ Done:
 - GitHub repo `staffmatch` created with MIT licence and Python `.gitignore`. Branches `main`, `develop`, `feature/ltl-ingestion` exist.
 - `.gitignore` covers `.databricks/`, `.env`, `*.log`, `.DS_Store` (checked with `git check-ignore -v`).
 - Databricks CLI updated via WinGet; OAuth login to profile `DEFAULT` (Free Edition) verified with `current-user me` and `catalogs list`. The workspace already has user-created managed catalogs, so catalog creation is allowed; whether a bundle can create one is still to check at the first `bundle deploy`.
+- `databricks.yml`: bundle `staffmatch`, variable `catalog` (default `staffmatch_dev`), include `resources/*.yml`, target `dev` in development mode, no `workspace.host`. `validate --strict` passes; an include glob with no matches is not an error. `prod` target deferred to Phase 8.
 
 Next (Phase 0, in order):
-1. Write `databricks.yml` (bundle name `staffmatch`, variable `catalog`, include `resources/*.yml`, target `dev` in development mode).
-2. Write `resources/uc.yml`: catalog (if Free Edition allows creating one), schemas `raw`, `bronze`, `silver`, `gold`, `ml`, `truth`, managed volumes in `raw`.
-3. `databricks bundle validate -p DEFAULT`, `bundle deploy`, check with `databricks schemas list <catalog>`.
-4. Run the preflight checks (see `docs/DESIGN.md`, Phase 0) and record results in `docs/free-edition-checks.md`.
+1. Write `resources/uc.yml`: catalog (if Free Edition allows creating one), schemas `landing`, `bronze`, `silver`, `gold`, `ml`, `truth`, managed volumes in `landing` and `truth.answer_key`.
+2. `databricks bundle validate -p DEFAULT`, `bundle deploy`, check with `databricks schemas list <catalog>`.
+3. Run the preflight checks (see `docs/DESIGN.md`, Phase 0) and record results in `docs/free-edition-checks.md`.
 
 ## Layout
 
 ```
 databricks.yml
-resources/        bundle resources (uc.yml, pipeline.yml, jobs.yml, app.yml)
-src/pipeline/     Lakeflow pipeline code
-src/agent/        agent, tools
-src/eval/         evaluation
-src/app/          Databricks App
-src/sql/          metric views, functions
-tests/
-docs/             DESIGN.md, free-edition-checks.md, scoring.md, erasure.md
+resources/          uc.yml, jobs.yml, pipeline.yml, genie.yml, search.yml, models.yml, app.yml
+src/preflight/      preflight notebook
+src/pipeline/       Lakeflow pipeline code
+src/sql/            metric views, UC function tools
+src/agent/          agent, tools
+src/eval/           evaluation, scorers, fairness tests
+src/app/            Databricks App
+tests/              pytest
+docs/               DESIGN.md, free-edition-checks.md, scoring.md, erasure.md
+.github/workflows/  CI
+data/               local synthetic files before upload (gitignored)
 ```
+
+Create a folder when its first file arrives.
 
 ## Keeping this documentation current
 

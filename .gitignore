@@ -225,3 +225,4 @@ __marimo__/
 # Other
 .databricks/
 .DS_Store
+data/
