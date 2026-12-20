@@ -14,6 +14,8 @@ Build a realistic Databricks project on Free Edition that exercises as many plat
 
 A fictional consultancy of about 300 people ("Meridian Consulting") staffs projects from its own employees. Given a project request, the system finds the best-matched internal people using their CVs, skills, availability and grade, and returns an explained shortlist that a person approves.
 
+Requests reach the agent two ways: typed into the app by a person (interactive), or as files in `landing.project_requests` (batch workflow, evaluation set, demand history). The agent receives the same text either way.
+
 This is internal staffing, not external recruiting. Internal CVs follow a standard template plus a few variants (a legacy template from an acquired company, a contractor CV). An external candidate pool is an optional late extension.
 
 ## 3. Data: how it is created
@@ -33,8 +35,9 @@ Source files:
 | HR snapshots | CSV, one per day | Employee master data, SCD2 history |
 | Skill events | JSON, upsert or delete flag | Skill changes, SCD1 with deletes, out-of-order events |
 | Assignments and leave | CSV | Availability |
-| Project requests | Text or CSV, structured requirements behind them | Matching input |
+| Project requests | Text, one file per request, written like a real brief; structured requirements go in `truth.answer_key` | Matching input, evaluation set, demand history |
 | Past project summaries | Text | Optional retrieval content |
+| Truth profiles and project requirements | JSON Lines, in `truth.answer_key` | Ground truth for evaluation only |
 
 ### CV file naming and updates
 
@@ -53,20 +56,20 @@ Use the employee ID, not the name (names change). If two versions land on the sa
 ## 4. Unity Catalog layout
 
 - One catalog per environment through a bundle variable `catalog` (for example `staffmatch_dev` and `staffmatch`). If Free Edition does not allow creating catalogs, use the default catalog and rely on schemas and the development-mode name prefix. Free Edition does not support custom workspace storage locations, so do not set a storage path on the catalog.
-- Catalog, schemas and volumes are bundle resources. Reference them with `${resources.schemas.<name>.name}` rather than typing names, because development mode prefixes names. There is a setting to skip the prefix for schemas; check the bundle reference under `presets`.
+- Catalog, schemas and volumes are bundle resources. Reference them with `${resources.schemas.<name>.name}` rather than typing names, because development mode prefixes names. Keep the default development-mode prefix (`dev_<user>_` on schemas); `presets.name_prefix` would change job and pipeline names too, and production mode has no prefix.
 
 | Schema | Holds | Access |
 | --- | --- | --- |
-| `raw` | Managed volumes: `cv_files`, `hr_snapshots`, `skill_events`, `project_requests`, `project_summaries` | owner, pipeline |
+| `landing` | Managed volumes: `cv_files`, `hr_snapshots`, `skill_events`, `assignments`, `project_requests`, `project_summaries` | owner, pipeline |
 | `bronze` | Auto Loader tables, append-only | pipeline |
 | `silver` | Parsed text, CV versions, employees (SCD2), skills (SCD1), quarantine tables | pipeline |
 | `gold` | `gold_employee_360`, weekly capacity, skill supply and demand, `doc_chunks`, metric views | pipeline, agent, Genie, dashboard |
 | `ml` | UC function tools, registered agent model, prompts, evaluation data | agent, evaluation |
-| `truth` | Hidden answer key | evaluation job only |
+| `truth` | Hidden answer key: volume `answer_key` and truth tables | owner, evaluation job only |
 
 ## 5. CV flow
 
-1. Volume `raw.cv_files`: new immutable files.
+1. Volume `landing.cv_files`: new immutable files.
 2. `bronze_cv_files`: Auto Loader, `binaryFile` format, append-only, keeps path, modified time, size, content. Every version of every CV stays.
 3. `silver_cv_text`: `ai_parse_document`, once per file. Errors kept in a column.
 4. `silver_cv_versions`: employee ID and CV date taken from the file name. AUTO CDC flow keyed on `employee_id`, `sequence_by` the CV date, so history is kept, one version is current, and a late-arriving older file does not win.
@@ -194,3 +197,5 @@ Serverless compute only; one active pipeline per pipeline type; up to 5 concurre
 | --- | --- | --- |
 | 2026-12-19 | Initial design agreed | Starting point |
 | 2026-12-19 | AI Search, Genie and catalog move into the bundle where Free Edition allows | CLI v1.32 schema supports them; fewer setup notebooks |
+| 2026-12-20 | Schema `raw` renamed `landing`; volumes `assignments` and `truth.answer_key` added; default dev name prefix kept | Clearer name; assignments source had no volume; truth files must not pass through the pipeline's schema; prefix is standard and names are never typed |
+| 2026-12-20 | Project requests are free text (one file each); truth files are JSON Lines; requests reach the agent via app or files | Realistic briefs make the agent interpret requirements; truth profiles are nested; files give batch runs, evaluation set and demand history |

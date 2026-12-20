@@ -1,0 +1,80 @@
+# Unity Catalog objects for StaffMatch: one catalog, six schemas, managed volumes in landing and truth.
+# Other files refer to these by key, e.g. ${resources.schemas.silver.name},
+# never by typed name, because development mode adds a prefix to names.
+
+resources:
+  catalogs:
+    staffmatch:
+      name: ${var.catalog}
+      comment: StaffMatch internal talent-matching platform.
+      # No storage_root: Free Edition does not support custom storage locations.
+
+  schemas:
+    landing:
+      catalog_name: ${resources.catalogs.staffmatch.name}
+      name: landing
+      comment: Landing zone. Managed volumes with uploaded source files.
+    bronze:
+      catalog_name: ${resources.catalogs.staffmatch.name}
+      name: bronze
+      comment: Auto Loader tables, append-only.
+    silver:
+      catalog_name: ${resources.catalogs.staffmatch.name}
+      name: silver
+      comment: Parsed and cleaned data, SCD1 and SCD2 tables, quarantine tables.
+    gold:
+      catalog_name: ${resources.catalogs.staffmatch.name}
+      name: gold
+      comment: Business tables, chunks for AI Search, metric views.
+    ml:
+      catalog_name: ${resources.catalogs.staffmatch.name}
+      name: ml
+      comment: UC function tools, registered agent model, prompts, evaluation data.
+    truth:
+      catalog_name: ${resources.catalogs.staffmatch.name}
+      name: truth
+      comment: Hidden answer key. Read only by the evaluation job.
+
+  volumes:
+    cv_files:
+      catalog_name: ${resources.catalogs.staffmatch.name}
+      schema_name: ${resources.schemas.landing.name}
+      name: cv_files
+      volume_type: MANAGED
+      comment: CV files (PDF, DOCX). Immutable, named <employee_id>_<yyyymmdd>.<ext>.
+    hr_snapshots:
+      catalog_name: ${resources.catalogs.staffmatch.name}
+      schema_name: ${resources.schemas.landing.name}
+      name: hr_snapshots
+      volume_type: MANAGED
+      comment: Daily HR master data snapshots (CSV).
+    skill_events:
+      catalog_name: ${resources.catalogs.staffmatch.name}
+      schema_name: ${resources.schemas.landing.name}
+      name: skill_events
+      volume_type: MANAGED
+      comment: Skill change events (JSON) with upsert or delete flag.
+    assignments:
+      catalog_name: ${resources.catalogs.staffmatch.name}
+      schema_name: ${resources.schemas.landing.name}
+      name: assignments
+      volume_type: MANAGED
+      comment: Project assignments and leave (CSV).
+    project_requests:
+      catalog_name: ${resources.catalogs.staffmatch.name}
+      schema_name: ${resources.schemas.landing.name}
+      name: project_requests
+      volume_type: MANAGED
+      comment: Project staffing requests (text or CSV).
+    project_summaries:
+      catalog_name: ${resources.catalogs.staffmatch.name}
+      schema_name: ${resources.schemas.landing.name}
+      name: project_summaries
+      volume_type: MANAGED
+      comment: Past project summaries (text). Optional retrieval content.
+    answer_key:
+      catalog_name: ${resources.catalogs.staffmatch.name}
+      schema_name: ${resources.schemas.truth.name}
+      name: answer_key
+      volume_type: MANAGED
+      comment: Truth files before loading into truth tables. Evaluation only.
