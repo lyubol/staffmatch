@@ -65,15 +65,15 @@ Use the employee ID, not the name (names change). If two versions land on the sa
 | `silver` | Parsed text, CV versions, employees (SCD2), skills (SCD1), quarantine tables | pipeline |
 | `gold` | `gold_employee_360`, weekly capacity, skill supply and demand, `doc_chunks`, metric views | pipeline, agent, Genie, dashboard |
 | `ml` | UC function tools, registered agent model, prompts, evaluation data | agent, evaluation |
-| `truth` (bootstrap, shared) | Hidden answer key: volume `answer_key` and truth tables | owner, evaluation job only |
+| `truth` (bootstrap, shared) | Hidden answer key: volume `answer_key` and truth tables | owner; evaluation job via service principal `staffmatch-eval` (`run_as`). No account-level groups on Free Edition, so grants go to service principals |
 
 ## 5. CV flow
 
 1. Volume `landing.cv_files`: new immutable files.
 2. `bronze_cv_files`: Auto Loader, `binaryFile` format, append-only, keeps path, modified time, size, content. Every version of every CV stays.
-3. `silver_cv_text`: `ai_parse_document`, once per file. Errors kept in a column.
+3. `silver_cv_text`: text extracted in Python with `pypdf` (PDF) and `python-docx` (DOCX), once per file, behind one parse function. Errors and empty text (for example scanned image-only PDFs) kept in a column and sent to quarantine. `ai_parse_document` worked in this workspace until November 2026 and is blocked since (model access disabled); swap it back into the parse function if access returns.
 4. `silver_cv_versions`: employee ID and CV date taken from the file name. AUTO CDC flow keyed on `employee_id`, `sequence_by` the CV date, so history is kept, one version is current, and a late-arriving older file does not win.
-5. `silver_cv_profile`: `ai_extract` (or `ai_query` with a JSON schema) for titles, skills, years, certifications. `ai_classify` for template and seniority. `ai_mask` on emails and phone numbers before chunking.
+5. `silver_cv_profile`: `ai_query` with a JSON schema (`responseFormat`) for titles, skills, years, certifications (`ai_extract` is blocked like `ai_parse_document`). `ai_classify` for template and seniority. `ai_mask` on emails and phone numbers before chunking.
 6. `doc_chunks`: chunks of current versions only, split by CV section then by size (about 300 to 500 tokens, 50 overlap). Change data feed on. Old version chunks disappear when a new version arrives.
 7. AI Search Delta Sync index on `doc_chunks` with managed embeddings; it follows the table on each sync.
 
@@ -97,23 +97,23 @@ Full build about 37 hours; minimum path (phases 0, 1, 2, 3 light, 4 light, 5, 6,
 1. Repo layout (see CLAUDE.md), CLI login, bundle with `catalog` variable and targets `personal`, `dev`, `prod`.
 2. `src/sql/bootstrap.sql` for catalogs and shared `landing` and `truth`; `resources/uc.yml` with `bronze`, `silver`, `gold`, `ml`. Deploy `personal` and `dev`.
 3. README "Getting started" so a new developer can deploy their own `personal` copy without help.
-4. Preflight notebook run as a job; save results to a table and `docs/free-edition-checks.md`:
+4. Preflight checks, recorded in `docs/free-edition-checks.md`. AI functions: notebook `src/preflight/preflight_ai.py` run interactively on serverless, with two dummy CVs in the disposable volume `ml.preflight`. Checks that need a resource (pipeline, file-arrival trigger, AI Search) are built UI first, then generated into the bundle:
 
 | Check | Fallback if it fails |
 | --- | --- |
 | `ai_query` with a chat endpoint (note exact endpoint name) | Call the endpoint from Python with the SDK's OpenAI-compatible client |
 | Embedding endpoint name for managed embeddings | Compute embeddings in a notebook and use a Delta Sync index on an embedding column |
-| `ai_parse_document` on a sample PDF and DOCX | Extract text with `pypdf` and `python-docx` |
-| `ai_extract`, `ai_classify`, `ai_mask` | `ai_query` with a JSON schema in the prompt |
+| `ai_parse_document` on a sample PDF and DOCX (failed: model access disabled) | Extract text with `pypdf` and `python-docx` (in use) |
+| `ai_extract`, `ai_classify`, `ai_mask` (`ai_extract` failed; the other two work) | `ai_query` with a JSON schema (in use for extraction) |
 | Create one AI Search endpoint and a small Delta Sync index | Stop and read the quota message; required for phase 5 |
 | File-arrival trigger on a volume | Schedule the job every 30 minutes; Auto Loader finds new files |
 | `bundle deploy` of a pipeline | Create in the UI and add to the bundle later |
 
-Done when: `bundle deploy` works, the preflight table exists, first commit pushed.
+Done when: `bundle deploy` works, every preflight check has a result in `docs/free-edition-checks.md`, first commit pushed.
 
 ### Phase 1: Data drops (replaces the generator; about 2 h of owner time)
 
-Claude generates wave 1 in chat; the owner uploads files once to `staffmatch_dev.landing` using the naming convention above (both `personal` and `dev` read them), uploads truth files to `staffmatch_dev.truth.answer_key` and loads the truth tables into `staffmatch_dev.truth` with a SQL script. Prod gets the same files at release. Waves 2 and 3 follow later. Done when the volumes hold wave 1 and `truth` is loaded and restricted.
+Claude generates wave 1 in chat; the owner uploads files once to `staffmatch_dev.landing` using the naming convention above (both `personal` and `dev` read them), uploads truth files to `staffmatch_dev.truth.answer_key` and loads the truth tables into `staffmatch_dev.truth` with a SQL script. Prod gets the same files at release. Waves 2 and 3 follow later. Done when the volumes hold wave 1 and `truth` is loaded and restricted: service principal `staffmatch-eval` gets `USE SCHEMA` and `SELECT` on `truth`, nothing else does. The owner is workspace admin and can still read it, so on Free Edition the restriction demonstrates the design rather than enforcing it against the owner.
 
 ### Phase 2: Ingestion and change tracking (4 h)
 
@@ -131,7 +131,7 @@ Break it: file starting with underscore (ignored by Auto Loader), full refresh v
 
 ### Phase 3: CV parsing and extraction (3 h)
 
-Parse, extract, classify, mask, versions, conflicts (`silver_skill_conflicts`: skills the CV claims but HR events lack, and the reverse), quarantine unparsable and duplicate CVs (content hash). Log AI call counts for quota awareness. AI functions inside pipelines may need the `preview` channel. Minimum path: parse, extract, versions.
+Parse (Python: `pypdf`, `python-docx`), extract (`ai_query` with a JSON schema), classify, mask, versions, conflicts (`silver_skill_conflicts`: skills the CV claims but HR events lack, and the reverse), quarantine unparsable and duplicate CVs (content hash). Log AI call counts for quota awareness. AI functions inside pipelines may need the `preview` channel. Minimum path: parse, extract, versions. Parsing is plain Python, so it gets unit tests in `tests/`.
 Break it: scanned PDF, the "ignore previous instructions" CV must not change extracted skills, compare extraction with `truth` in a notebook (the only place `truth` may be read).
 
 ### Phase 4: Gold layer and semantics (4 h)
@@ -170,8 +170,8 @@ Serverless compute only; one active pipeline per pipeline type; up to 5 concurre
 - Answered: bundles cannot create a catalog on Free Edition; SQL can. See `docs/free-edition-checks.md`.
 - Answered: DAB deploy works with OAuth (CLI v1.32); no personal access token needed.
 - Exact chat and embedding endpoint names.
-- Whether `ai_parse_document`, `ai_extract`, `ai_classify`, `ai_mask` run on Free Edition, and their quotas.
-- Whether a service principal can be created and used for CI deploys, and whether groups can be created for grants.
+- Answered: `ai_query` (chat and embeddings), `ai_classify`, `ai_mask` work; `ai_parse_document` and `ai_extract` are blocked (model access disabled since November 2026). Quotas still unknown; log AI call counts in Phase 3.
+- Answered: service principals and their OAuth secrets can be created and used in UC grants; workspace groups cannot be used in UC grants. Login with the secret from CI still to test in Phase 8.
 - Free Edition allows one active pipeline per type: can `personal`, `dev` and `prod` pipelines coexist if their triggered runs do not overlap?
 - Whether `agents.deploy` fits the serving endpoint quota.
 - ABAC status; whether row filters carry through to the AI Search index.
@@ -205,3 +205,6 @@ Serverless compute only; one active pipeline per pipeline type; up to 5 concurre
 | 2026-12-20 | Catalog created by one-time SQL bootstrap, not the bundle | Free Edition API needs a storage root for catalogs; also keeps the catalog safe from `bundle destroy` |
 | 2026-12-23 | Three targets: `personal` (dev mode), shared `dev` (from `develop`) and `prod` (from `main`); `personal` and `dev` share catalog `staffmatch_dev`; SQL bootstrap kept, no Terraform; team-ready principle | Simulates a team project; a solution that runs needs a non-development target; CI deploying a development-mode target would prefix names with the service principal; Terraform hits the same catalog API |
 | 2026-12-23 | `landing` and `truth` move from the bundle to `src/sql/bootstrap.sql`, shared per catalog; bundle keeps `bronze`, `silver`, `gold`, `ml` | Upload once instead of per target; uploaded files survive `bundle destroy`; `personal` does not depend on `dev`; landing zones are platform-owned in practice |
+| 2026-12-23 | `truth` access via service principal `staffmatch-eval`, not a group | Workspace groups are not visible to Unity Catalog and Free Edition has no account console; jobs running as a service principal is also standard practice |
+| 2026-12-23 | UI first, then generate into the bundle, as the default way to build artefacts; AI-function preflight run as an interactive notebook, not a job | Matches common practice and the owner's way of working; a one-off check does not need a job |
+| 2026-12-23 | Parse CVs with `pypdf` and `python-docx`; extract with `ai_query` and a JSON schema | `ai_parse_document` and `ai_extract` blocked on this workspace since November 2026 (confirmed in the original notebook); no setting or older version restores them |
