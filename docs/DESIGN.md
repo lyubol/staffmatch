@@ -109,11 +109,11 @@ Full build about 37 hours; minimum path (phases 0, 1, 2, 3 light, 4 light, 5, 6,
 | File-arrival trigger on a volume | Schedule the job every 30 minutes; Auto Loader finds new files |
 | `bundle deploy` of a pipeline | Create in the UI and add to the bundle later |
 
-Done when: `bundle deploy` works, every preflight check has a result in `docs/free-edition-checks.md`, first commit pushed.
+Done when: `bundle deploy` works, the AI-function preflight is recorded in `docs/free-edition-checks.md`, first commit pushed. The other checks move to the phase that first needs them: pipeline deploy, one active pipeline per type and file-arrival trigger to Phase 2; AI Search index to Phase 5, with the AI Search endpoint created early in the UI because it has no fallback.
 
 ### Phase 1: Data drops (replaces the generator; about 2 h of owner time)
 
-Claude generates wave 1 in chat; the owner uploads files once to `staffmatch_dev.landing` using the naming convention above (both `personal` and `dev` read them), uploads truth files to `staffmatch_dev.truth.answer_key` and loads the truth tables into `staffmatch_dev.truth` with a SQL script. Prod gets the same files at release. Waves 2 and 3 follow later. Done when the volumes hold wave 1 and `truth` is loaded and restricted: service principal `staffmatch-eval` gets `USE SCHEMA` and `SELECT` on `truth`, nothing else does. The owner is workspace admin and can still read it, so on Free Edition the restriction demonstrates the design rather than enforcing it against the owner.
+Data shapes are fixed first in `docs/data-contracts.md`. Claude generates wave 1 in chat; the owner uploads files once to `staffmatch_dev.landing` using the naming convention above (both `personal` and `dev` read them), uploads truth files to `staffmatch_dev.truth.answer_key` and loads the truth tables into `staffmatch_dev.truth` with a SQL script. Prod gets the same files at release. Waves 2 and 3 follow later. Done when the volumes hold wave 1 and `truth` is loaded and restricted: service principal `staffmatch-eval` gets `USE SCHEMA` and `SELECT` on `truth`, nothing else does. The owner is workspace admin and can still read it, so on Free Edition the restriction demonstrates the design rather than enforcing it against the owner.
 
 ### Phase 2: Ingestion and change tracking (4 h)
 
@@ -208,3 +208,4 @@ Serverless compute only; one active pipeline per pipeline type; up to 5 concurre
 | 2026-12-23 | `truth` access via service principal `staffmatch-eval`, not a group | Workspace groups are not visible to Unity Catalog and Free Edition has no account console; jobs running as a service principal is also standard practice |
 | 2026-12-23 | UI first, then generate into the bundle, as the default way to build artefacts; AI-function preflight run as an interactive notebook, not a job | Matches common practice and the owner's way of working; a one-off check does not need a job |
 | 2026-12-23 | Parse CVs with `pypdf` and `python-docx`; extract with `ai_query` and a JSON schema | `ai_parse_document` and `ai_extract` blocked on this workspace since November 2026 (confirmed in the original notebook); no setting or older version restores them |
+| 2026-12-23 | Phase 0 closed; remaining preflight checks run in the phase that first needs them; AI Search endpoint created early | They would be hit in those phases anyway and have fallbacks; AI Search has none, so its endpoint is checked first |
