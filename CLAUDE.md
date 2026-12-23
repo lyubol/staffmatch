@@ -33,10 +33,14 @@ Done:
 - `src/sql/bootstrap.sql` (run in the SQL editor, re-runnable): catalogs `staffmatch_dev` and `staffmatch`, and in each the shared `landing` schema (six volumes) and `truth` schema (`answer_key`), with `COMMENT ON` so comments stay in sync.
 - `resources/uc.yml`: per-target schemas `bronze`, `silver`, `gold`, `ml`. Deployed to `personal` (`staffmatch_dev.dev_<user>_*`) and `dev` (`staffmatch_dev.*`); `bundle plan` shows no drift. `prod` not deployed yet.
 - First promotion: PR #7 merged into `develop`, `deploy -t dev` from `develop` passed the branch guard (only changed files uploaded, 4 schemas unchanged).
+- Phase 0 closed (2026-12-23). AI-function preflight in `src/preflight/preflight_ai.py`, results in `docs/free-edition-checks.md`: `ai_parse_document` and `ai_extract` blocked; `pypdf`/`python-docx` and `ai_query` with JSON schema verified. To rerun: add the `preflight` volume back to `uc.yml`, upload `data/preflight/`. Other checks moved to Phases 2 and 5.
 
-Next (Phase 0):
-1. Preflight, AI functions done (2026-12-23, `src/preflight/preflight_ai.py`, results in `docs/free-edition-checks.md`): `ai_parse_document` and `ai_extract` blocked, fallbacks `pypdf`/`python-docx` and `ai_query` with JSON schema verified. The `preflight` volume was removed after the run; to rerun, add it back to `uc.yml` and upload `data/preflight/`.
-2. Run the remaining preflight checks, UI first (pipeline deploy, file-arrival trigger, AI Search endpoint and index, one active pipeline per type; see `docs/DESIGN.md`, Phase 0) and record results in `docs/free-edition-checks.md`.
+Next (Phase 1, data drops):
+1. Create the AI Search endpoint in the UI (no fallback, so check early); record in `docs/free-edition-checks.md`.
+2. PR `feature/ltl-ingestion` into `develop` (closes Phase 0); start `feature/data-contracts` from `develop`.
+3. Agree `docs/data-contracts.md` (draft 2026-12-23).
+4. Claude generates wave 1 into local `data/wave1/` (gitignored); owner reviews samples and uploads to `staffmatch_dev.landing` and `staffmatch_dev.truth.answer_key`.
+5. Load truth tables, create service principal `staffmatch-eval`, grant it `truth` only.
 
 ## Layout
 
@@ -50,7 +54,7 @@ src/agent/          agent, tools
 src/eval/           evaluation, scorers, fairness tests
 src/app/            Databricks App
 tests/              pytest
-docs/               DESIGN.md, free-edition-checks.md, scoring.md, erasure.md
+docs/               DESIGN.md, data-contracts.md, free-edition-checks.md, scoring.md, erasure.md
 .github/workflows/  CI
 data/               local synthetic files before upload (gitignored)
 ```
