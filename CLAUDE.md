@@ -25,17 +25,17 @@ Databricks learning and portfolio project: an internal talent-matching platform 
 ## Current status
 
 Done:
-- GitHub repo `staffmatch` created with MIT licence and Python `.gitignore`. Branches `main`, `develop`, `feature/ltl-ingestion` exist.
+- GitHub repo `staffmatch` created with Python `.gitignore`. No licence file, on purpose. Branches `main`, `develop`, `feature/ltl-ingestion` exist.
 - `.gitignore` covers `.databricks/`, `.env`, `*.log`, `.DS_Store` (checked with `git check-ignore -v`).
 - Databricks CLI updated via WinGet; OAuth login to profile `DEFAULT` (Free Edition) verified with `current-user me` and `catalogs list`. Bundle deploy works with OAuth.
 - `databricks.yml`: bundle `staffmatch`, variable `catalog`, include `resources/*.yml`, no `workspace.host`. Targets `personal` (development mode, default), `dev` (production mode, catalog `staffmatch_dev`, branch guard `develop`) and `prod` (production mode, catalog `staffmatch`, branch guard `main`). All validate with `--strict`.
 - `src/sql/bootstrap.sql` (run in the SQL editor, re-runnable): catalogs `staffmatch_dev` and `staffmatch`, and in each the shared `landing` schema (six volumes) and `truth` schema (`answer_key`), with `COMMENT ON` so comments stay in sync.
 - `resources/uc.yml`: per-target schemas `bronze`, `silver`, `gold`, `ml`. Deployed to `personal` (`staffmatch_dev.dev_<user>_*`) and `dev` (`staffmatch_dev.*`); `bundle plan` shows no drift. `prod` not deployed yet.
+- First promotion: PR #7 merged into `develop`, `deploy -t dev` from `develop` passed the branch guard (only changed files uploaded, 4 schemas unchanged).
 
 Next (Phase 0):
-1. Commit, then PR `feature/ltl-ingestion` into `develop` (Phase 0 infrastructure); after merge, deploy `-t dev` from `develop` once to confirm the branch flow.
-2. README "Getting started" section: prerequisites, CLI profile, bootstrap SQL, deploy, upload data.
-3. Run the preflight checks (see `docs/DESIGN.md`, Phase 0) and record results in `docs/free-edition-checks.md`.
+1. README "Getting started" drafted (2026-12-23): owner to review and commit.
+2. Run the preflight checks (see `docs/DESIGN.md`, Phase 0) and record results in `docs/free-edition-checks.md`.
 
 ## Layout
 
