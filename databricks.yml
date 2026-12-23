@@ -1,5 +1,7 @@
 # Root file of the StaffMatch bundle. Run bundle commands from this folder.
 # Docs: https://docs.databricks.com/aws/en/dev-tools/bundles/settings
+#
+# Before the first deploy, run src/sql/bootstrap.sql (catalogs, shared landing and truth).
 
 bundle:
   name: staffmatch
@@ -10,12 +12,35 @@ include:
 
 variables:
   catalog:
-    description: Unity Catalog catalog that holds all StaffMatch schemas.
+    description: Unity Catalog catalog for this target. Created by src/sql/bootstrap.sql.
     default: staffmatch_dev
 
+# No workspace.host in any target: the repo is public, so the workspace comes from
+# the CLI profile. Always run with -p DEFAULT.
 targets:
-  dev:
+  # Your own copy, from any feature branch. Development mode prefixes schemas with
+  # dev_<user>_ and jobs/pipelines with [dev <user>], and pauses schedules.
+  personal:
     mode: development
     default: true
-    # No workspace.host: the repo is public, so the workspace comes from
-    # the CLI profile. Always run with -p DEFAULT.
+
+  # Shared dev environment where the solution runs. Deployed from `develop`
+  # (by hand until CI exists in Phase 8). No prefixes, schedules active.
+  # git.branch: in production mode the CLI refuses to deploy from another branch
+  # (override deliberately with --force).
+  dev:
+    mode: production
+    git:
+      branch: develop
+    workspace:
+      root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}
+
+  # Release. Deployed from `main`.
+  prod:
+    mode: production
+    git:
+      branch: main
+    variables:
+      catalog: staffmatch
+    workspace:
+      root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}

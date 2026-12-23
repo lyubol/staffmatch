@@ -55,17 +55,17 @@ Use the employee ID, not the name (names change). If two versions land on the sa
 
 ## 4. Unity Catalog layout
 
-- One catalog per environment through a bundle variable `catalog` (for example `staffmatch_dev` and `staffmatch`). If Free Edition does not allow creating catalogs, use the default catalog and rely on schemas and the development-mode name prefix. Free Edition does not support custom workspace storage locations, so do not set a storage path on the catalog.
-- Catalog, schemas and volumes are bundle resources. Reference them with `${resources.schemas.<name>.name}` rather than typing names, because development mode prefixes names. Keep the default development-mode prefix (`dev_<user>_` on schemas); `presets.name_prefix` would change job and pipeline names too, and production mode has no prefix.
+- Three bundle targets: `personal` (development mode, one per developer, schemas prefixed `dev_<user>_`), `dev` (shared, production mode, deployed from `develop`, where the solution runs and wave data lands) and `prod` (production mode, deployed from `main`). The catalog comes from the bundle variable `catalog`: `staffmatch_dev` for `personal` and `dev` (prefixed personal schemas sit next to the shared unprefixed ones), `staffmatch` for `prod`. Catalogs and the shared input schemas `landing` and `truth` (with their volumes) are created once per catalog by `src/sql/bootstrap.sql` before the first deploy, not by the bundle. Catalogs because on Free Edition the API that bundles use cannot create a catalog (no metastore storage root), while SQL and the UI use Default Storage. Inputs because uploaded files must survive `bundle destroy`, are uploaded once per catalog (`personal` and `dev` both read `staffmatch_dev.landing`; prod has its own), and `personal` must not depend on the shared `dev` deployment. In a company, catalogs, groups, service principals and grants would be Terraform owned by a platform team; Terraform is not used here because it calls the same catalog API, needs a remote state backend, and Free Edition has no account console.
+- The per-target schemas `bronze`, `silver`, `gold`, `ml` are bundle resources (`resources/uc.yml`). Shared inputs are read by convention as `/Volumes/${var.catalog}/landing/<volume>`. Reference bundle schemas with `${resources.schemas.<name>.name}` rather than typing names, because development mode prefixes names. Keep the default development-mode prefix (`dev_<user>_` on schemas); `presets.name_prefix` would change job and pipeline names too, and production mode has no prefix.
 
 | Schema | Holds | Access |
 | --- | --- | --- |
-| `landing` | Managed volumes: `cv_files`, `hr_snapshots`, `skill_events`, `assignments`, `project_requests`, `project_summaries` | owner, pipeline |
+| `landing` (bootstrap, shared) | Managed volumes: `cv_files`, `hr_snapshots`, `skill_events`, `assignments`, `project_requests`, `project_summaries` | owner, pipeline |
 | `bronze` | Auto Loader tables, append-only | pipeline |
 | `silver` | Parsed text, CV versions, employees (SCD2), skills (SCD1), quarantine tables | pipeline |
 | `gold` | `gold_employee_360`, weekly capacity, skill supply and demand, `doc_chunks`, metric views | pipeline, agent, Genie, dashboard |
 | `ml` | UC function tools, registered agent model, prompts, evaluation data | agent, evaluation |
-| `truth` | Hidden answer key: volume `answer_key` and truth tables | owner, evaluation job only |
+| `truth` (bootstrap, shared) | Hidden answer key: volume `answer_key` and truth tables | owner, evaluation job only |
 
 ## 5. CV flow
 
@@ -94,9 +94,10 @@ Full build about 37 hours; minimum path (phases 0, 1, 2, 3 light, 4 light, 5, 6,
 
 ### Phase 0: Foundations and day-one checks (2 h)
 
-1. Repo layout (see CLAUDE.md), CLI login, bundle with `catalog` variable and `dev` target.
-2. `resources/uc.yml` with catalog, schemas, volumes. Deploy.
-3. Preflight notebook run as a job; save results to a table and `docs/free-edition-checks.md`:
+1. Repo layout (see CLAUDE.md), CLI login, bundle with `catalog` variable and targets `personal`, `dev`, `prod`.
+2. `src/sql/bootstrap.sql` for catalogs and shared `landing` and `truth`; `resources/uc.yml` with `bronze`, `silver`, `gold`, `ml`. Deploy `personal` and `dev`.
+3. README "Getting started" so a new developer can deploy their own `personal` copy without help.
+4. Preflight notebook run as a job; save results to a table and `docs/free-edition-checks.md`:
 
 | Check | Fallback if it fails |
 | --- | --- |
@@ -112,7 +113,7 @@ Done when: `bundle deploy` works, the preflight table exists, first commit pushe
 
 ### Phase 1: Data drops (replaces the generator; about 2 h of owner time)
 
-Claude generates wave 1 in chat; the owner uploads files to the volumes using the naming convention above and loads the truth tables into `truth`. Waves 2 and 3 follow later. Done when the volumes hold wave 1 and `truth` is loaded and restricted.
+Claude generates wave 1 in chat; the owner uploads files once to `staffmatch_dev.landing` using the naming convention above (both `personal` and `dev` read them), uploads truth files to `staffmatch_dev.truth.answer_key` and loads the truth tables into `staffmatch_dev.truth` with a SQL script. Prod gets the same files at release. Waves 2 and 3 follow later. Done when the volumes hold wave 1 and `truth` is loaded and restricted.
 
 ### Phase 2: Ingestion and change tracking (4 h)
 
@@ -158,7 +159,7 @@ Dynamic ground truth computed from `truth` per project and day (`eval_ground_tru
 
 ### Phase 8: Serve, govern, ship (6 h)
 
-Tags, column masks and region row filters (check ABAC availability; docs disagree on its status); test whether row filters carry through to the index, otherwise enforce region in the agent and re-check against the governed table; lineage and system-table audit; GDPR erasure runbook in `docs/erasure.md` (delete from silver, chunks, volume, sync index, explain time travel and `VACUUM`); Lakebase (one project per Free account, scale-to-zero) for shortlists, approvals and feedback; a Databricks App (up to 3 apps, auto-stop after 24 h) with project form, chat, ranked shortlist with evidence, approve and reject; full workflow job with For Each over new requests, retries, schedule, failure notification, repair run; all resources in the bundle with `dev` and `prod` targets; GitHub Actions (validate and tests on pull request, deploy `dev` on merge); README with architecture diagram, features table, evaluation results, a 2-minute recording and a "what I would change for production" section.
+Tags, column masks and region row filters (check ABAC availability; docs disagree on its status); test whether row filters carry through to the index, otherwise enforce region in the agent and re-check against the governed table; lineage and system-table audit; GDPR erasure runbook in `docs/erasure.md` (delete from silver, chunks, volume, sync index, explain time travel and `VACUUM`); Lakebase (one project per Free account, scale-to-zero) for shortlists, approvals and feedback; a Databricks App (up to 3 apps, auto-stop after 24 h) with project form, chat, ranked shortlist with evidence, approve and reject; full workflow job with For Each over new requests, retries, schedule, failure notification, repair run; all resources in the bundle; a service principal for CI deploys with `run_as`; GitHub Actions (validate and tests on pull request, deploy `dev` on merge to `develop`, deploy `prod` on merge to `main`); README with architecture diagram, features table, evaluation results, a 2-minute recording and a "what I would change for production" section (shared read-only landing data that developer deployments read, masked views of prod data for developers, Terraform for catalogs, groups and grants).
 
 ## 8. Free Edition constraints (verified in docs)
 
@@ -166,14 +167,16 @@ Serverless compute only; one active pipeline per pipeline type; up to 5 concurre
 
 ## 9. Unverified items to check early
 
-- Whether bundles can create a catalog on Free Edition.
-- DAB authentication: a 2025 community post said OAuth failed and a personal access token worked.
+- Answered: bundles cannot create a catalog on Free Edition; SQL can. See `docs/free-edition-checks.md`.
+- Answered: DAB deploy works with OAuth (CLI v1.32); no personal access token needed.
 - Exact chat and embedding endpoint names.
 - Whether `ai_parse_document`, `ai_extract`, `ai_classify`, `ai_mask` run on Free Edition, and their quotas.
+- Whether a service principal can be created and used for CI deploys, and whether groups can be created for grants.
+- Free Edition allows one active pipeline per type: can `personal`, `dev` and `prod` pipelines coexist if their triggered runs do not overlap?
 - Whether `agents.deploy` fits the serving endpoint quota.
 - ABAC status; whether row filters carry through to the AI Search index.
 - Whether a file-arrival trigger works on a volume.
-- Whether `catalogs`, `vector_search_*` and `genie_*` bundle resources deploy on Free Edition (they exist in the CLI v1.32 schema).
+- Whether `vector_search_*` and `genie_*` bundle resources deploy on Free Edition (`catalogs` does not) (they exist in the CLI v1.32 schema).
 
 ## 10. Interview map
 
@@ -199,3 +202,6 @@ Serverless compute only; one active pipeline per pipeline type; up to 5 concurre
 | 2026-12-19 | AI Search, Genie and catalog move into the bundle where Free Edition allows | CLI v1.32 schema supports them; fewer setup notebooks |
 | 2026-12-20 | Schema `raw` renamed `landing`; volumes `assignments` and `truth.answer_key` added; default dev name prefix kept | Clearer name; assignments source had no volume; truth files must not pass through the pipeline's schema; prefix is standard and names are never typed |
 | 2026-12-20 | Project requests are free text (one file each); truth files are JSON Lines; requests reach the agent via app or files | Realistic briefs make the agent interpret requirements; truth profiles are nested; files give batch runs, evaluation set and demand history |
+| 2026-12-20 | Catalog created by one-time SQL bootstrap, not the bundle | Free Edition API needs a storage root for catalogs; also keeps the catalog safe from `bundle destroy` |
+| 2026-12-23 | Three targets: `personal` (dev mode), shared `dev` (from `develop`) and `prod` (from `main`); `personal` and `dev` share catalog `staffmatch_dev`; SQL bootstrap kept, no Terraform; team-ready principle | Simulates a team project; a solution that runs needs a non-development target; CI deploying a development-mode target would prefix names with the service principal; Terraform hits the same catalog API |
+| 2026-12-23 | `landing` and `truth` move from the bundle to `src/sql/bootstrap.sql`, shared per catalog; bundle keeps `bronze`, `silver`, `gold`, `ml` | Upload once instead of per target; uploaded files survive `bundle destroy`; `personal` does not depend on `dev`; landing zones are platform-owned in practice |
