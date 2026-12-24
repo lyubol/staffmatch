@@ -20,7 +20,7 @@ Databricks learning and portfolio project: an internal talent-matching platform 
 - Bundle targets follow branches: `personal` (development mode, any feature branch, schemas prefixed `dev_<user>_`), `dev` (shared, production mode, deployed from `develop`), `prod` (production mode, deployed from `main`). Until CI exists (Phase 8), the owner deploys `dev` and `prod` by hand from the right branch.
 - Promotion flow: build on `feature/<name>` and deploy `-t personal` until it works; commit, push, PR into `develop`, merge; `git checkout develop && git pull`, deploy `-t dev`; later PR `develop` into `main`, merge, `git checkout main && git pull`, deploy `-t prod`. Deploy `dev` and `prod` only from a clean working tree: a deploy uploads uncommitted changes too. Start new feature branches from an up-to-date `develop`.
 - Branch guard: `git.branch` on the `dev` (`develop`) and `prod` (`main`) targets makes the CLI refuse a deploy from any other branch. Never bypass with `--force` without the owner's explicit approval.
-- Current feature branch: `feature/ltl-ingestion`.
+- Current feature branch: `feature/data-contracts` (Phase 1). `feature/ltl-ingestion` was merged into `develop` (Phase 0).
 - Commit at the end of every working step with a message saying what works.
 
 ## Current status

@@ -60,7 +60,7 @@ Use the employee ID, not the name (names change). If two versions land on the sa
 
 | Schema | Holds | Access |
 | --- | --- | --- |
-| `landing` (bootstrap, shared) | Managed volumes: `cv_files`, `hr_snapshots`, `skill_events`, `assignments`, `project_requests`, `project_summaries` | owner, pipeline |
+| `landing` (bootstrap, shared) | Managed volumes: `cv_files`, `hr_snapshots`, `skill_events`, `assignments`, `project_requests`, `project_summaries`, `reference` (skills taxonomy) | owner, pipeline |
 | `bronze` | Auto Loader tables, append-only | pipeline |
 | `silver` | Parsed text, CV versions, employees (SCD2), skills (SCD1), quarantine tables | pipeline |
 | `gold` | `gold_employee_360`, weekly capacity, skill supply and demand, `doc_chunks`, metric views | pipeline, agent, Genie, dashboard |
@@ -209,3 +209,4 @@ Serverless compute only; one active pipeline per pipeline type; up to 5 concurre
 | 2026-12-23 | UI first, then generate into the bundle, as the default way to build artefacts; AI-function preflight run as an interactive notebook, not a job | Matches common practice and the owner's way of working; a one-off check does not need a job |
 | 2026-12-23 | Parse CVs with `pypdf` and `python-docx`; extract with `ai_query` and a JSON schema | `ai_parse_document` and `ai_extract` blocked on this workspace since November 2026 (confirmed in the original notebook); no setting or older version restores them |
 | 2026-12-23 | Phase 0 closed; remaining preflight checks run in the phase that first needs them; AI Search endpoint created early | They would be hit in those phases anyway and have fallbacks; AI Search has none, so its endpoint is checked first |
+| 2026-12-23 | Data contracts agreed: skills taxonomy in `landing.reference`; contractors have a grade plus `day_rate`; renamed employee only in wave 3 | The pipeline can normalise CV skills against HR's taxonomy; grade keeps matching the same for everyone; wave 1 stays clean |
