@@ -34,12 +34,12 @@ Done:
 - `resources/uc.yml`: per-target schemas `bronze`, `silver`, `gold`, `ml`. Deployed to `personal` (`staffmatch_dev.dev_<user>_*`) and `dev` (`staffmatch_dev.*`); `bundle plan` shows no drift. `prod` not deployed yet.
 - First promotion: PR #7 merged into `develop`, `deploy -t dev` from `develop` passed the branch guard (only changed files uploaded, 4 schemas unchanged).
 - Phase 0 closed (2026-12-23). AI-function preflight in `src/preflight/preflight_ai.py`, results in `docs/free-edition-checks.md`: `ai_parse_document` and `ai_extract` blocked; `pypdf`/`python-docx` and `ai_query` with JSON schema verified. To rerun: add the `preflight` volume back to `uc.yml`, upload `data/preflight/`. Other checks moved to Phases 2 and 5.
-- Phase 1 so far (2026-12-26): PR into `develop` merged (Phase 0 closed); `docs/data-contracts.md` agreed; `reference` volume added to `bootstrap.sql` and created in both catalogs. Wave 1 generated (100 CVs, 3 HR snapshots, 3 skill event files, 2 assignment files, 15 requests, 10 summaries, taxonomy, 3 truth files), checked against the truth, uploaded to `staffmatch_dev.landing.*` and `staffmatch_dev.truth.answer_key`; names and sizes verified (0 mismatches). Local copy in `data/wave1/` (gitignored).
+- Phase 1 so far (2026-12-26): PR into `develop` merged (Phase 0 closed); `docs/data-contracts.md` agreed; `reference` volume added to `bootstrap.sql` and created in both catalogs. Wave 1 generated (100 CVs, 3 HR snapshots, 3 skill event files, 2 assignment files, 15 requests, 10 summaries, taxonomy, 3 truth files), checked against the truth, uploaded to `staffmatch_dev.landing.*` and `staffmatch_dev.truth.answer_key`; names and sizes verified (0 mismatches). Local copy in `data/wave1/` (gitignored). AI Search endpoint `staffmatch-search` (STANDARD) created in the UI and ONLINE; no serving compute until an index exists.
+- Truth loaded (2026-12-26): `src/sql/load_truth.sql` (re-runnable full reload, one statement per catalog and file) created `staffmatch_dev.truth.employees` (100), `project_requirements` (15) and `cv_manifest` (100). Service principal `staffmatch-eval` (Databricks-managed, entitlements: workspace access and Databricks SQL access only, no secret) has `USE CATALOG` on `staffmatch_dev` and `USE SCHEMA` + `SELECT` on `staffmatch_dev.truth`, nothing else. Grants run once in the SQL editor and recorded in `docs/free-edition-checks.md`; the application ID is not in the repo. Prod truth is loaded at first release.
 
-Next (Phase 1):
-1. Create the AI Search endpoint in the UI (no fallback, so check early); record in `docs/free-edition-checks.md`.
-2. Load truth tables (`src/sql/load_truth.sql`), create service principal `staffmatch-eval`, grant it `truth` only.
-3. Commit, PR `feature/data-contracts` into `develop` (closes Phase 1).
+Next:
+1. Commit, PR `feature/data-contracts` into `develop` (closes Phase 1); `git checkout develop && git pull`, deploy `-t dev`.
+2. Phase 2: ingestion pipeline (Lakeflow, bronze and silver, SCD1 and SCD2), UI first; start a fresh branch from an up-to-date `develop` (for example `feature/ingestion-pipeline`; `feature/ltl-ingestion` is already merged).
 
 ## Layout
 
