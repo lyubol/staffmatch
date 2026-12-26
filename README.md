@@ -65,6 +65,7 @@ Input files go into the shared landing volumes, once per catalog. Every deployme
 | `landing.assignments` | Assignments and leave, CSV |
 | `landing.project_requests` | One free-text file per request |
 | `landing.project_summaries` | Past project summaries, text |
+| `landing.reference` | Reference data from HR, for example `skills_taxonomy.csv` |
 | `truth.answer_key` | Truth files for evaluation, JSON Lines. Restricted |
 
 The synthetic data is not in this repo. Keep local copies under `data/` (gitignored) and upload with, for example:

@@ -20,7 +20,7 @@ Databricks learning and portfolio project: an internal talent-matching platform 
 - Bundle targets follow branches: `personal` (development mode, any feature branch, schemas prefixed `dev_<user>_`), `dev` (shared, production mode, deployed from `develop`), `prod` (production mode, deployed from `main`). Until CI exists (Phase 8), the owner deploys `dev` and `prod` by hand from the right branch.
 - Promotion flow: build on `feature/<name>` and deploy `-t personal` until it works; commit, push, PR into `develop`, merge; `git checkout develop && git pull`, deploy `-t dev`; later PR `develop` into `main`, merge, `git checkout main && git pull`, deploy `-t prod`. Deploy `dev` and `prod` only from a clean working tree: a deploy uploads uncommitted changes too. Start new feature branches from an up-to-date `develop`.
 - Branch guard: `git.branch` on the `dev` (`develop`) and `prod` (`main`) targets makes the CLI refuse a deploy from any other branch. Never bypass with `--force` without the owner's explicit approval.
-- Current feature branch: `feature/ltl-ingestion`.
+- Current feature branch: `feature/data-contracts` (Phase 1). `feature/ltl-ingestion` was merged into `develop` (Phase 0).
 - Commit at the end of every working step with a message saying what works.
 
 ## Current status
@@ -30,17 +30,16 @@ Done:
 - `.gitignore` covers `.databricks/`, `.env`, `*.log`, `.DS_Store` (checked with `git check-ignore -v`).
 - Databricks CLI updated via WinGet; OAuth login to profile `DEFAULT` (Free Edition) verified with `current-user me` and `catalogs list`. Bundle deploy works with OAuth.
 - `databricks.yml`: bundle `staffmatch`, variable `catalog`, include `resources/*.yml`, no `workspace.host`. Targets `personal` (development mode, default), `dev` (production mode, catalog `staffmatch_dev`, branch guard `develop`) and `prod` (production mode, catalog `staffmatch`, branch guard `main`). All validate with `--strict`.
-- `src/sql/bootstrap.sql` (run in the SQL editor, re-runnable): catalogs `staffmatch_dev` and `staffmatch`, and in each the shared `landing` schema (six volumes) and `truth` schema (`answer_key`), with `COMMENT ON` so comments stay in sync.
+- `src/sql/bootstrap.sql` (run in the SQL editor, re-runnable): catalogs `staffmatch_dev` and `staffmatch`, and in each the shared `landing` schema (seven volumes, including `reference` for the skills taxonomy) and `truth` schema (`answer_key`), with `COMMENT ON` so comments stay in sync.
 - `resources/uc.yml`: per-target schemas `bronze`, `silver`, `gold`, `ml`. Deployed to `personal` (`staffmatch_dev.dev_<user>_*`) and `dev` (`staffmatch_dev.*`); `bundle plan` shows no drift. `prod` not deployed yet.
 - First promotion: PR #7 merged into `develop`, `deploy -t dev` from `develop` passed the branch guard (only changed files uploaded, 4 schemas unchanged).
 - Phase 0 closed (2026-12-23). AI-function preflight in `src/preflight/preflight_ai.py`, results in `docs/free-edition-checks.md`: `ai_parse_document` and `ai_extract` blocked; `pypdf`/`python-docx` and `ai_query` with JSON schema verified. To rerun: add the `preflight` volume back to `uc.yml`, upload `data/preflight/`. Other checks moved to Phases 2 and 5.
+- Phase 1 so far (2026-12-26): PR into `develop` merged (Phase 0 closed); `docs/data-contracts.md` agreed; `reference` volume added to `bootstrap.sql` and created in both catalogs. Wave 1 generated (100 CVs, 3 HR snapshots, 3 skill event files, 2 assignment files, 15 requests, 10 summaries, taxonomy, 3 truth files), checked against the truth, uploaded to `staffmatch_dev.landing.*` and `staffmatch_dev.truth.answer_key`; names and sizes verified (0 mismatches). Local copy in `data/wave1/` (gitignored).
 
-Next (Phase 1, data drops):
+Next (Phase 1):
 1. Create the AI Search endpoint in the UI (no fallback, so check early); record in `docs/free-edition-checks.md`.
-2. PR `feature/ltl-ingestion` into `develop` (closes Phase 0); start `feature/data-contracts` from `develop`.
-3. Agree `docs/data-contracts.md` (draft 2026-12-23).
-4. Claude generates wave 1 into local `data/wave1/` (gitignored); owner reviews samples and uploads to `staffmatch_dev.landing` and `staffmatch_dev.truth.answer_key`.
-5. Load truth tables, create service principal `staffmatch-eval`, grant it `truth` only.
+2. Load truth tables (`src/sql/load_truth.sql`), create service principal `staffmatch-eval`, grant it `truth` only.
+3. Commit, PR `feature/data-contracts` into `develop` (closes Phase 1).
 
 ## Layout
 

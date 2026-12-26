@@ -4,7 +4,8 @@
 --
 -- What it creates, per catalog:
 --   catalog        staffmatch_dev (targets `personal` and `dev`), staffmatch (target `prod`)
---   landing        shared input volumes: files are uploaded once per catalog and read by
+--   landing        shared input volumes (cv_files, hr_snapshots, skill_events, assignments,
+--                  project_requests, project_summaries, reference): files are uploaded once per catalog and read by
 --                  every deployment that uses that catalog
 --   truth          shared answer key: volume for the truth files; truth tables are loaded
 --                  into this schema in Phase 1. Read only by evaluation.
@@ -37,6 +38,8 @@ CREATE VOLUME IF NOT EXISTS staffmatch_dev.landing.project_requests;
 COMMENT ON VOLUME staffmatch_dev.landing.project_requests IS 'Project staffing requests, one free-text file per request.';
 CREATE VOLUME IF NOT EXISTS staffmatch_dev.landing.project_summaries;
 COMMENT ON VOLUME staffmatch_dev.landing.project_summaries IS 'Past project summaries (text). Optional retrieval content.';
+CREATE VOLUME IF NOT EXISTS staffmatch_dev.landing.reference;
+COMMENT ON VOLUME staffmatch_dev.landing.reference IS 'Reference data from HR, e.g. the skills taxonomy (CSV).';
 
 CREATE SCHEMA IF NOT EXISTS staffmatch_dev.truth;
 COMMENT ON SCHEMA staffmatch_dev.truth IS 'Hidden answer key. Read only by the evaluation job.';
@@ -61,6 +64,8 @@ CREATE VOLUME IF NOT EXISTS staffmatch.landing.project_requests;
 COMMENT ON VOLUME staffmatch.landing.project_requests IS 'Project staffing requests, one free-text file per request.';
 CREATE VOLUME IF NOT EXISTS staffmatch.landing.project_summaries;
 COMMENT ON VOLUME staffmatch.landing.project_summaries IS 'Past project summaries (text). Optional retrieval content.';
+CREATE VOLUME IF NOT EXISTS staffmatch.landing.reference;
+COMMENT ON VOLUME staffmatch.landing.reference IS 'Reference data from HR, e.g. the skills taxonomy (CSV).';
 
 CREATE SCHEMA IF NOT EXISTS staffmatch.truth;
 COMMENT ON SCHEMA staffmatch.truth IS 'Hidden answer key. Read only by the evaluation job.';

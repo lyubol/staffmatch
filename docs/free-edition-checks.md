@@ -27,6 +27,9 @@ What works and what does not on Databricks Free Edition for this project, with t
 | 2026-12-23 | `ai_extract` | Fails | Same `PERMISSION_DENIED` model-access error, in both the label-array and the JSON-schema call form. Fallback works: `ai_query` with `responseFormat` (JSON schema) returned `{"person": "Alex Morgan", "email": "alex.morgan@example.com", "job_title": "Senior Data Engineer"}`. |
 | 2026-12-23 | Existing AI Search endpoints and SQL warehouses | None; one warehouse | No AI Search endpoint exists yet. One warehouse: `Serverless Starter Warehouse`, 2X-Small. |
 
+| 2026-12-26 | `databricks fs cp -r <local folder> dbfs:/Volumes/<catalog>/<schema>/<volume>` | Copies contents | Files land directly in the volume, not in a nested folder. Verified by name and size for all 157 wave 1 files. |
+| 2026-12-26 | CLI OAuth refresh token | Expired | `invalid_grant: Refresh token is invalid`. Fix: `databricks auth login --host <url> --profile DEFAULT` again; config unchanged. |
+
 ## Still to check (Phase 0 preflight)
 
 See `docs/DESIGN.md`, Phase 0 and section 9: `ai_query` and chat endpoint name, embedding endpoint name, `ai_parse_document`, `ai_extract`, `ai_classify`, `ai_mask`, AI Search endpoint and Delta Sync index (also as bundle resources), file-arrival trigger on a volume, pipeline deploy.
