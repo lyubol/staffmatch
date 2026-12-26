@@ -29,7 +29,10 @@ What works and what does not on Databricks Free Edition for this project, with t
 
 | 2026-12-26 | `databricks fs cp -r <local folder> dbfs:/Volumes/<catalog>/<schema>/<volume>` | Copies contents | Files land directly in the volume, not in a nested folder. Verified by name and size for all 157 wave 1 files. |
 | 2026-12-26 | CLI OAuth refresh token | Expired | `invalid_grant: Refresh token is invalid`. Fix: `databricks auth login --host <url> --profile DEFAULT` again; config unchanged. |
+| 2026-12-26 | Create an AI Search endpoint | Works | `staffmatch-search`, type STANDARD, created in the UI, state ONLINE within minutes. Status message: "Serving compute will be provisioned when an index is created." So an endpoint with no index has no serving compute. Free Edition allows one endpoint, so it is shared by all targets (platform layer, not a per-target bundle resource); each target's index will live on it. |
+| 2026-12-26 | Service principal for a job identity, with Unity Catalog grants | Works | `staffmatch-eval` created in Settings > Identity and access. Entitlements: workspace access and Databricks SQL access (consumer and admin off). Grants: `USE CATALOG` on `staffmatch_dev`, `USE SCHEMA` and `SELECT` on `staffmatch_dev.truth`; `SHOW GRANTS` confirms nothing on `landing`, `silver` or catalog `staffmatch`. No OAuth secret (not needed for `run_as`). |
+| 2026-12-26 | `read_files` on JSON Lines with nested arrays | Works | Truth files infer `array<struct<...>>` for skills, roles and requirements; dates arrive as strings and are cast in `load_truth.sql`. |
 
 ## Still to check (Phase 0 preflight)
 
-See `docs/DESIGN.md`, Phase 0 and section 9: `ai_query` and chat endpoint name, embedding endpoint name, `ai_parse_document`, `ai_extract`, `ai_classify`, `ai_mask`, AI Search endpoint and Delta Sync index (also as bundle resources), file-arrival trigger on a volume, pipeline deploy.
+See `docs/DESIGN.md`, Phase 0 and section 9: `ai_query` and chat endpoint name, embedding endpoint name, `ai_parse_document`, `ai_extract`, `ai_classify`, `ai_mask`, AI Search Delta Sync index (Phase 5; endpoint done), file-arrival trigger on a volume, pipeline deploy.
