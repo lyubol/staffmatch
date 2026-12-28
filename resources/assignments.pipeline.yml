@@ -1,0 +1,16 @@
+resources:
+  pipelines:
+    assignments:
+      name: staffmatch_assignments
+      configuration:
+        "landing_root": "/Volumes/${var.catalog}/landing"
+        "silver_schema": "${resources.schemas.silver.name}"
+      libraries:
+        - glob:
+            include: ../src/pipelines/assignments/transformations/**
+      catalog: ${var.catalog}
+      channel: CURRENT
+      continuous: false
+      root_path: ../src/pipelines/assignments
+      schema: ${resources.schemas.bronze.name}
+      serverless: true

@@ -20,7 +20,7 @@ Databricks learning and portfolio project: an internal talent-matching platform 
 - Bundle targets follow branches: `personal` (development mode, any feature branch, schemas prefixed `dev_<user>_`), `dev` (shared, production mode, deployed from `develop`), `prod` (production mode, deployed from `main`). Until CI exists (Phase 8), the owner deploys `dev` and `prod` by hand from the right branch.
 - Promotion flow: build on `feature/<name>` and deploy `-t personal` until it works; commit, push, PR into `develop`, merge; `git checkout develop && git pull`, deploy `-t dev`; later PR `develop` into `main`, merge, `git checkout main && git pull`, deploy `-t prod`. Deploy `dev` and `prod` only from a clean working tree: a deploy uploads uncommitted changes too. Start new feature branches from an up-to-date `develop`.
 - Branch guard: `git.branch` on the `dev` (`develop`) and `prod` (`main`) targets makes the CLI refuse a deploy from any other branch. Never bypass with `--force` without the owner's explicit approval.
-- Current feature branch: `feature/data-contracts` (Phase 1). `feature/ltl-ingestion` was merged into `develop` (Phase 0).
+- Current feature branch: `feature/ingestion-pipeline` (Phase 2). Merged into `develop`: `feature/ltl-ingestion` (Phase 0), `feature/data-contracts` (Phase 1).
 - Commit at the end of every working step with a message saying what works.
 
 ## Current status
@@ -36,18 +36,19 @@ Done:
 - Phase 0 closed (2026-12-23). AI-function preflight in `src/preflight/preflight_ai.py`, results in `docs/free-edition-checks.md`: `ai_parse_document` and `ai_extract` blocked; `pypdf`/`python-docx` and `ai_query` with JSON schema verified. To rerun: add the `preflight` volume back to `uc.yml`, upload `data/preflight/`. Other checks moved to Phases 2 and 5.
 - Phase 1 so far (2026-12-26): PR into `develop` merged (Phase 0 closed); `docs/data-contracts.md` agreed; `reference` volume added to `bootstrap.sql` and created in both catalogs. Wave 1 generated (100 CVs, 3 HR snapshots, 3 skill event files, 2 assignment files, 15 requests, 10 summaries, taxonomy, 3 truth files), checked against the truth, uploaded to `staffmatch_dev.landing.*` and `staffmatch_dev.truth.answer_key`; names and sizes verified (0 mismatches). Local copy in `data/wave1/` (gitignored). AI Search endpoint `staffmatch-search` (STANDARD) created in the UI and ONLINE; no serving compute until an index exists.
 - Truth loaded (2026-12-26): `src/sql/load_truth.sql` (re-runnable full reload, one statement per catalog and file) created `staffmatch_dev.truth.employees` (100), `project_requirements` (15) and `cv_manifest` (100). Service principal `staffmatch-eval` (Databricks-managed, entitlements: workspace access and Databricks SQL access only, no secret) has `USE CATALOG` on `staffmatch_dev` and `USE SCHEMA` + `SELECT` on `staffmatch_dev.truth`, nothing else. Grants run once in the SQL editor and recorded in `docs/free-edition-checks.md`; the application ID is not in the repo. Prod truth is loaded at first release.
+- Phase 2, `assignments` pipeline (2026-12-28): `bronze_assignments` (Auto Loader, explicit schema, lineage columns), `silver_assignments` (SCD2 via Auto CDC on `record_id`, sequenced by `updated_at`) and `quarantine_assignments` (same rule dictionary, `_failed_rules`). Built UI first, generated with `bundle generate` into `resources/assignments.pipeline.yml` and `src/pipelines/assignments/`, values replaced with references, UI pipeline bound to the `personal` target and deployed: 124 / 124 (117 current) / 0. Quarantine tested with `data/test/assignments/` (gitignored).
 
 Next:
-1. Commit, PR `feature/data-contracts` into `develop` (closes Phase 1); `git checkout develop && git pull`, deploy `-t dev`.
-2. Phase 2: ingestion pipeline (Lakeflow, bronze and silver, SCD1 and SCD2), UI first; start a fresh branch from an up-to-date `develop` (for example `feature/ingestion-pipeline`; `feature/ltl-ingestion` is already merged).
+1. Commit, PR `feature/ingestion-pipeline` into `develop`, `git checkout develop && git pull`, `bundle deploy -t dev` and `bundle run assignments -t dev` (creates the shared pipeline and the first tables in `staffmatch_dev.bronze` / `silver`). Delete the old workspace folder `/Users/<you>/assignments`.
+2. Next entity pipelines, same way (UI first, then generate, bind, deploy): `requests`, `skills`, `employees`. Diagram: https://claude.ai/artifact/LmczTbLBCT2b3BdyFq5Fhw.
 
 ## Layout
 
 ```
 databricks.yml
-resources/          uc.yml, jobs.yml, pipeline.yml, genie.yml, search.yml, models.yml, app.yml
+resources/          uc.yml, <entity>.pipeline.yml (one per pipeline), jobs.yml, genie.yml, search.yml, models.yml, app.yml
 src/preflight/      preflight notebook
-src/pipeline/       Lakeflow pipeline code
+src/pipelines/      Lakeflow pipeline code, one folder per entity
 src/sql/            metric views, UC function tools
 src/agent/          agent, tools
 src/eval/           evaluation, scorers, fairness tests
