@@ -82,7 +82,7 @@ Design rule: slow-changing attributes (skills, grade, region) go in the index; f
 ## 6. Architecture (tiers)
 
 1. Raw files in volumes.
-2. One Lakeflow pipeline with bronze, silver, gold. Free Edition allows one active pipeline per type, so all layers are in one pipeline.
+2. One Lakeflow pipeline per entity, each a vertical slice from landing through bronze to silver: `employees`, `skills` (with the skills taxonomy), `assignments`, `requests`, `cvs`, `summaries`; plus a `gold` pipeline that joins them. A Lakeflow job runs them in order. Bronze is a Delta streaming table holding the source rows as delivered, plus lineage columns; silver applies typing, validation (expectations, quarantine) and CDC. Free Edition allows one *active* pipeline per type, which most likely means one running at a time (to be verified), so the job runs them one after another.
 3. Retrieval and semantics: AI Search index, Unity Catalog function tools, metric views with Genie and an AI/BI dashboard.
 4. Matching agent (`ResponsesAgent`, MLflow tracing).
 5. MLflow evaluation and model registry, a Databricks App, Lakebase for shortlists and feedback.
@@ -117,26 +117,26 @@ Data shapes are fixed first in `docs/data-contracts.md`. Claude generates wave 1
 
 ### Phase 2: Ingestion and change tracking (4 h)
 
-1. Serverless pipeline resource, source folder `src/pipeline/`, `from pyspark import pipelines as dp`.
+1. One serverless pipeline per entity (`employees`, `skills`, `assignments`, `requests`), source folders `src/pipelines/<entity>/`, `from pyspark import pipelines as dp`. Built UI first, simplest first (`assignments`), then generated into the bundle. Paths and schema names come from pipeline configuration (`landing_root`, `silver_schema`), never from code.
 2. Bronze with Auto Loader per source: explicit schema, `_rescued_data`, `_metadata.file_path`, ingest timestamp. `bronze_cv_files` uses `binaryFile`.
 3. Expectations: `expect`, `expect_or_drop`, one `expect_or_fail`. Dropped rows go to `quarantine_*` tables by inverse rules.
 4. `silver_employees`: SCD2 with `create_auto_cdc_from_snapshot_flow`, key `employee_id`, daily HR snapshot as source (check docs for the next-snapshot function pattern).
 5. `silver_skills`: SCD1 with `create_auto_cdc_flow`, keys `employee_id` and `skill`, `sequence_by` event timestamp, `apply_as_deletes`.
 6. Assignments and leave: SCD2 with `track_history_column_list`.
 7. Project requests: append-only silver with parsed deadline and region.
-8. Job with a parameter, tasks: pipeline, then data-quality check. Run after each upload wave. If preflight passed, use a `file_arrival` trigger.
+8. Job with a parameter, tasks: the entity pipelines in order, then data-quality check. Run after each upload wave. If preflight passed, use a `file_arrival` trigger.
 
 Done when: SCD2 history with `__START_AT` and `__END_AT` exists for promoted employees, the out-of-order skill event did not overwrite a newer one, quarantine tables hold the bad rows.
 Break it: file starting with underscore (ignored by Auto Loader), full refresh versus normal update, changed column type and `_rescued_data`, failed task and repair run.
 
 ### Phase 3: CV parsing and extraction (3 h)
 
-Parse (Python: `pypdf`, `python-docx`), extract (`ai_query` with a JSON schema), classify, mask, versions, conflicts (`silver_skill_conflicts`: skills the CV claims but HR events lack, and the reverse), quarantine unparsable and duplicate CVs (content hash). Log AI call counts for quota awareness. AI functions inside pipelines may need the `preview` channel. Minimum path: parse, extract, versions. Parsing is plain Python, so it gets unit tests in `tests/`.
+Pipeline `cvs`: parse (Python: `pypdf`, `python-docx`), extract (`ai_query` with a JSON schema), classify, mask, versions, conflicts (`silver_skill_conflicts`: skills the CV claims but HR events lack, and the reverse), quarantine unparsable and duplicate CVs (content hash). Log AI call counts for quota awareness. AI functions inside pipelines may need the `preview` channel. Minimum path: parse, extract, versions. Parsing is plain Python, so it gets unit tests in `tests/`.
 Break it: scanned PDF, the "ignore previous instructions" CV must not change extracted skills, compare extraction with `truth` in a notebook (the only place `truth` may be read).
 
 ### Phase 4: Gold layer and semantics (4 h)
 
-`gold_employee_360`, `gold_weekly_capacity` (26 weeks, allocated FTE, leave, available FTE), `gold_skill_supply_demand`, a metric view in YAML (dimensions region, grade, week, skill; measures `available_fte`, `bench_rate`, `utilisation`; synonyms for Genie; queried with `MEASURE()`), table and column comments, tags, PK and FK constraints, an AI/BI dashboard, a Genie space with 10 benchmark questions. Minimum path: 360, capacity, metric view.
+Pipeline `gold`: `gold_employee_360`, `gold_weekly_capacity` (26 weeks, allocated FTE, leave, available FTE), `gold_skill_supply_demand`, a metric view in YAML (dimensions region, grade, week, skill; measures `available_fte`, `bench_rate`, `utilisation`; synonyms for Genie; queried with `MEASURE()`), table and column comments, tags, PK and FK constraints, an AI/BI dashboard, a Genie space with 10 benchmark questions. Minimum path: 360, capacity, metric view.
 
 ### Phase 5: Chunking and AI Search index (3 h)
 
@@ -172,7 +172,8 @@ Serverless compute only; one active pipeline per pipeline type; up to 5 concurre
 - Exact chat and embedding endpoint names.
 - Answered: `ai_query` (chat and embeddings), `ai_classify`, `ai_mask` work; `ai_parse_document` and `ai_extract` are blocked (model access disabled since November 2026). Quotas still unknown; log AI call counts in Phase 3.
 - Answered: service principals and their OAuth secrets can be created and used in UC grants; workspace groups cannot be used in UC grants. Login with the secret from CI still to test in Phase 8.
-- Free Edition allows one active pipeline per type: can `personal`, `dev` and `prod` pipelines coexist if their triggered runs do not overlap?
+- Free Edition allows one active pipeline per type: does "active" mean running, so that several pipelines can exist and run one after another? What is a pipeline "type"? Can two pipelines run at the same time?
+- When one table in a pipeline fails, do the independent tables in the same update finish or get cancelled? (Test by breaking one table on purpose.)
 - Whether `agents.deploy` fits the serving endpoint quota.
 - ABAC status; whether row filters carry through to the AI Search index.
 - Whether a file-arrival trigger works on a volume.
@@ -210,3 +211,4 @@ Serverless compute only; one active pipeline per pipeline type; up to 5 concurre
 | 2026-12-23 | Parse CVs with `pypdf` and `python-docx`; extract with `ai_query` and a JSON schema | `ai_parse_document` and `ai_extract` blocked on this workspace since November 2026 (confirmed in the original notebook); no setting or older version restores them |
 | 2026-12-23 | Phase 0 closed; remaining preflight checks run in the phase that first needs them; AI Search endpoint created early | They would be hit in those phases anyway and have fallbacks; AI Search has none, so its endpoint is checked first |
 | 2026-12-23 | Data contracts agreed: skills taxonomy in `landing.reference`; contractors have a grade plus `day_rate`; renamed employee only in wave 3 | The pipeline can normalise CV skills against HR's taxonomy; grade keeps matching the same for everyone; wave 1 stays clean |
+| 2026-12-26 | One pipeline per entity plus a `gold` pipeline, run in order by a job (replaces "all layers in one pipeline") | Failure, refresh and cost stay inside one entity; the CV pipeline is slow and uses AI quota; the Free Edition limit is on running pipelines, not defined ones |
