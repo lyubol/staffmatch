@@ -21,6 +21,7 @@ Status: agreed 2026-12-23.
 - CSV: UTF-8, comma-separated, header row, double quotes where needed, no index column.
 - JSON Lines: one JSON object per line, UTF-8, no wrapping array.
 - Files are immutable. A change is a new file with a new name, never an overwrite.
+- Lineage columns added by every bronze table, with the same names in every pipeline: `_source_file_path` (`_metadata.file_path`), `_ingested_at` (ingestion time), and `_source_file_name` (`_metadata.file_name`) where an entity reads values from the file name. Structured sources also keep `_rescued_data`. Quarantine tables add `_failed_rules` and `_quarantined_at`.
 - Skills in structured files (skill events, truth, requirements) use the canonical name from the skills taxonomy (`landing.reference/skills_taxonomy.csv`). CVs and request text use free wording and synonyms, as people do.
 
 ## Landing files (read by the pipeline)

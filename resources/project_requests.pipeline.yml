@@ -1,0 +1,16 @@
+resources:
+  pipelines:
+    project_requests:
+      name: staffmatch_project_requests
+      configuration:
+        "landing_root": "/Volumes/${var.catalog}/landing"
+        "silver_schema": "${resources.schemas.silver.name}"
+      libraries:
+        - glob:
+            include: ../src/pipelines/project_requests/transformations/**
+      catalog: ${var.catalog}
+      channel: CURRENT
+      continuous: false
+      root_path: ../src/pipelines/project_requests
+      schema: ${resources.schemas.bronze.name}
+      serverless: true

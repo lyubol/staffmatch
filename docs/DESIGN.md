@@ -82,7 +82,7 @@ Design rule: slow-changing attributes (skills, grade, region) go in the index; f
 ## 6. Architecture (tiers)
 
 1. Raw files in volumes.
-2. One Lakeflow pipeline per entity, each a vertical slice from landing through bronze to silver: `employees`, `skills` (with the skills taxonomy), `assignments`, `requests`, `cvs`, `summaries`; plus a `gold` pipeline that joins them. A Lakeflow job runs them in order. Bronze is a Delta streaming table holding the source rows as delivered, plus lineage columns; silver applies typing, validation (expectations, quarantine) and CDC. Free Edition allows one *active* pipeline per type, which most likely means one running at a time (to be verified), so the job runs them one after another.
+2. One Lakeflow pipeline per entity, each a vertical slice from landing through bronze to silver: `employees`, `skills` (with the skills taxonomy), `assignments`, `project_requests`, `cvs`, `summaries`; plus a `gold` pipeline that joins them. A Lakeflow job runs them in order. Bronze is a Delta streaming table holding the source rows as delivered, plus lineage columns; silver applies typing, validation (expectations, quarantine) and CDC. Free Edition allows one *active* pipeline per type, which most likely means one running at a time (to be verified), so the job runs them one after another.
 3. Retrieval and semantics: AI Search index, Unity Catalog function tools, metric views with Genie and an AI/BI dashboard.
 4. Matching agent (`ResponsesAgent`, MLflow tracing).
 5. MLflow evaluation and model registry, a Databricks App, Lakebase for shortlists and feedback.
@@ -117,7 +117,7 @@ Data shapes are fixed first in `docs/data-contracts.md`. Claude generates wave 1
 
 ### Phase 2: Ingestion and change tracking (4 h)
 
-1. One serverless pipeline per entity (`employees`, `skills`, `assignments`, `requests`), source folders `src/pipelines/<entity>/`, `from pyspark import pipelines as dp`. Built UI first, simplest first (`assignments`), then generated into the bundle. Paths and schema names come from pipeline configuration (`landing_root`, `silver_schema`), never from code.
+1. One serverless pipeline per entity (`employees`, `skills`, `assignments`, `project_requests`), source folders `src/pipelines/<entity>/`, `from pyspark import pipelines as dp`. Built UI first, simplest first (`assignments`), then generated into the bundle. Paths and schema names come from pipeline configuration (`landing_root`, `silver_schema`), never from code.
 2. Bronze with Auto Loader per source: explicit schema, `_rescued_data`, `_metadata.file_path`, ingest timestamp. `bronze_cv_files` uses `binaryFile`.
 3. Expectations: `expect`, `expect_or_drop`, one `expect_or_fail`. Dropped rows go to `quarantine_*` tables by inverse rules.
 4. `silver_employees`: SCD2 with `create_auto_cdc_from_snapshot_flow`, key `employee_id`, daily HR snapshot as source (check docs for the next-snapshot function pattern).
@@ -212,3 +212,4 @@ Serverless compute only; one active pipeline per pipeline type; up to 5 concurre
 | 2026-12-23 | Phase 0 closed; remaining preflight checks run in the phase that first needs them; AI Search endpoint created early | They would be hit in those phases anyway and have fallbacks; AI Search has none, so its endpoint is checked first |
 | 2026-12-23 | Data contracts agreed: skills taxonomy in `landing.reference`; contractors have a grade plus `day_rate`; renamed employee only in wave 3 | The pipeline can normalise CV skills against HR's taxonomy; grade keeps matching the same for everyone; wave 1 stays clean |
 | 2026-12-26 | One pipeline per entity plus a `gold` pipeline, run in order by a job (replaces "all layers in one pipeline") | Failure, refresh and cost stay inside one entity; the CV pipeline is slow and uses AI quota; the Free Edition limit is on running pipelines, not defined ones |
+| 2026-12-29 | Pipeline for requests named `project_requests` (key, folder, YAML), `staffmatch_project_requests` in the workspace; lineage columns standardised (`_source_file_path`, `_source_file_name`, `_ingested_at`) | Same name as the landing volume and tables; same lineage names in every pipeline |
