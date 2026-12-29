@@ -50,7 +50,7 @@ def bronze_assignments():
             "status",
             "updated_at",
             "_rescued_data",
-            col("_metadata.file_path").alias("_source_file"),
+            col("_metadata.file_path").alias("_source_file_path"),
             current_timestamp().alias("_ingested_at")
         )
     )
@@ -103,7 +103,7 @@ def assignments_clean():
             "status",
             "updated_at",
             "_rescued_data",
-            "_source_file"
+            "_source_file_path"
         )
     )
 
@@ -145,7 +145,7 @@ def quarantine_assignments():
             "status",
             "updated_at",
             "_rescued_data",
-            "_source_file",
+            "_source_file_path",
             "_ingested_at",
             assignments_failed_rules.alias("_failed_rules"),
             current_timestamp().alias("_quarantined_at")
