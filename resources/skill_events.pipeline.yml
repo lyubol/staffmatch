@@ -1,0 +1,17 @@
+resources:
+  pipelines:
+    skill_events:
+      name: staffmatch_skill_events
+      configuration:
+        "landing_root": "/Volumes/${var.catalog}/landing"
+        "silver_schema": "${resources.schemas.silver.name}"
+      libraries:
+        - glob:
+            include: ../src/pipelines/skill_events/transformations/**
+      catalog: ${var.catalog}
+      channel: CURRENT
+      continuous: false
+      root_path: ../src/pipelines/skill_events
+      schema: ${resources.schemas.bronze.name}
+      serverless: true
+      
