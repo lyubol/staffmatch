@@ -1,0 +1,16 @@
+resources:
+  pipelines:
+    hr_snapshots:
+      name: staffmatch_hr_snapshots
+      configuration:
+        "landing_root": "/Volumes/${var.catalog}/landing"
+        "silver_schema": "${resources.schemas.silver.name}"
+      libraries:
+        - glob:
+            include: ../src/pipelines/hr_snapshots/transformations/**
+      catalog: ${var.catalog}
+      channel: CURRENT
+      continuous: false
+      root_path: ../src/pipelines/hr_snapshots
+      schema: ${resources.schemas.bronze.name}
+      serverless: true
