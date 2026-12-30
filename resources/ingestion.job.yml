@@ -1,0 +1,40 @@
+resources:
+  jobs:
+    ingestion:
+      name: staffmatch_ingestion
+      description: Runs the entity pipelines one after another (Free Edition allows one active pipeline), then the data quality check. Run after each landing upload.
+      max_concurrent_runs: 1
+      queue:
+        enabled: true
+      performance_target: PERFORMANCE_OPTIMIZED
+      parameters:
+        - name: catalog
+          default: ${var.catalog}
+        - name: bronze_schema
+          default: ${resources.schemas.bronze.name}
+        - name: silver_schema
+          default: ${resources.schemas.silver.name}
+      tasks:
+        - task_key: assignments
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.assignments.id}
+        - task_key: project_requests
+          depends_on:
+            - task_key: assignments
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.project_requests.id}
+        - task_key: skill_events
+          depends_on:
+            - task_key: project_requests
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.skill_events.id}
+        - task_key: hr_snapshots
+          depends_on:
+            - task_key: skill_events
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.hr_snapshots.id}
+        - task_key: data_quality_check
+          depends_on:
+            - task_key: hr_snapshots
+          notebook_task:
+            notebook_path: ../src/jobs/data_quality_check.py
