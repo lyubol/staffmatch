@@ -122,9 +122,9 @@ Data shapes are fixed first in `docs/data-contracts.md`. Claude generates wave 1
 3. Expectations: `expect`, `expect_or_drop`, one `expect_or_fail` (on `silver_skills_taxonomy`: a missing skill or category, or a duplicated skill, stops the update). Dropped rows go to `quarantine_*` tables by inverse rules.
 4. `silver_employees`: SCD2 with `create_auto_cdc_from_snapshot_flow`, key `employee_id`. Source is a function that reads the snapshot files directly and returns the oldest one newer than the last applied version (`yyyyMMdd` from the file name), so every snapshot is applied in order, also on a first run or full refresh. It fails the update on a missing or duplicated `employee_id`. Attribute rules only warn and copy rows to `quarantine_hr_snapshots`, because a dropped row would read as a deleted employee. `snapshot_date` and lineage columns are excluded from history tracking.
 5. `silver_skills`: SCD1 with `create_auto_cdc_flow`, keys `employee_id` and `skill`, `sequence_by` event timestamp, `apply_as_deletes`. Events are checked against `silver_skills_taxonomy` (materialized view, newest taxonomy version, synonyms as an array) through a left join.
-6. Assignments and leave: SCD2 with `track_history_column_list`.
-7. Project requests: append-only silver with parsed deadline and region.
-8. Job with a parameter, tasks: the entity pipelines in order, then data-quality check. Run after each upload wave. If preflight passed, use a `file_arrival` trigger.
+6. Assignments and leave: SCD2 tracking every business column (any change to an assignment is meaningful), `_rescued_data` excluded.
+7. Project requests: append-only silver with request ID and received date from the file name. Deadline, region and roles live only in the free text and are extracted with `ai_query` in Phase 6, when the agent reads requests.
+8. Job `ingestion` with parameters (`catalog`, `bronze_schema`, `silver_schema`), tasks: the entity pipelines one after another, then the data-quality check notebook. `file_arrival` trigger on the target's landing volume (paused in development mode). The pipelines could run in parallel (tested), but sequential keeps runs simple and within the 5 concurrent task limit.
 
 Done when: SCD2 history with `__START_AT` and `__END_AT` exists for promoted employees, the out-of-order skill event did not overwrite a newer one, quarantine tables hold the bad rows.
 Break it: file starting with underscore (ignored by Auto Loader), full refresh versus normal update, changed column type and `_rescued_data`, failed task and repair run.
@@ -172,11 +172,11 @@ Serverless compute only; one active pipeline per pipeline type; up to 5 concurre
 - Exact chat and embedding endpoint names.
 - Answered: `ai_query` (chat and embeddings), `ai_classify`, `ai_mask` work; `ai_parse_document` and `ai_extract` are blocked (model access disabled since November 2026). Quotas still unknown; log AI call counts in Phase 3.
 - Answered: service principals and their OAuth secrets can be created and used in UC grants; workspace groups cannot be used in UC grants. Login with the secret from CI still to test in Phase 8.
-- Free Edition allows one active pipeline per type: does "active" mean running, so that several pipelines can exist and run one after another? What is a pipeline "type"? Can two pipelines run at the same time?
+- Answered: several pipelines can exist and two can run at the same time (tested); what a pipeline "type" means in the limit is still unclear. Max 5 concurrent job tasks per account.
 - When one table in a pipeline fails, do the independent tables in the same update finish or get cancelled? (Test by breaking one table on purpose.)
 - Whether `agents.deploy` fits the serving endpoint quota.
 - ABAC status; whether row filters carry through to the AI Search index.
-- Whether a file-arrival trigger works on a volume.
+- Answered: a file-arrival trigger works on a managed volume (about 30 s after upload).
 - Whether `vector_search_*` and `genie_*` bundle resources deploy on Free Edition (`catalogs` does not) (they exist in the CLI v1.32 schema).
 
 ## 10. Interview map
@@ -215,3 +215,5 @@ Serverless compute only; one active pipeline per pipeline type; up to 5 concurre
 | 2026-12-29 | Pipeline for requests named `project_requests` (key, folder, YAML), `staffmatch_project_requests` in the workspace; lineage columns standardised (`_source_file_path`, `_source_file_name`, `_ingested_at`) | Same name as the landing volume and tables; same lineage names in every pipeline |
 | 2026-12-30 | Pipeline for skills named `skill_events` (key, folder, YAML), `staffmatch_skill_events` in the workspace; it also ingests the taxonomy (`bronze_skills_taxonomy`, `silver_skills_taxonomy`); the one `expect_or_fail` is on the taxonomy | Named after the main source volume, like `project_requests`; the taxonomy stays in the same pipeline so Lakeflow refreshes it before events are checked against it; a broken taxonomy should stop the run, not quarantine every event |
 | 2026-12-30 | Employees pipeline named `hr_snapshots` (key, folder, YAML), `staffmatch_hr_snapshots` in the workspace; snapshot flow sourced from a next-snapshot function over the files, key rules fail inside it, attribute rules warn plus quarantine copy | Named after the source volume; applying every snapshot in order keeps the full history on backfills and full refreshes; dropping rows in a snapshot flow would delete employees |
+| 2026-12-30 | Phase 2 decisions: no shared quality module (two short lines per pipeline); assignments keep tracking all columns; request deadline and region move to Phase 6 (`ai_query`); job gets a `file_arrival` trigger | A shared module needs library paths and imports in every pipeline for little gain; every assignment change matters; free-text fields need a model, which belongs with the agent; the trigger works on Free Edition |
+| 2026-12-30 | First prod release postponed | Phase 2 closed in `personal` and `dev`; prod needs wave 1 and truth uploaded to `staffmatch`, the prod truth load and the `staffmatch-eval` grants |
