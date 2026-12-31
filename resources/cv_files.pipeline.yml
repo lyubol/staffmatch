@@ -1,0 +1,21 @@
+resources:
+  pipelines:
+    cv_files:
+      name: staffmatch_cv_files
+      configuration:
+        "landing_root": "/Volumes/${var.catalog}/landing"
+        "silver_schema": "${resources.schemas.silver.name}"
+      libraries:
+        - glob:
+            include: ../src/pipelines/cv_files/transformations/**
+      catalog: ${var.catalog}
+      channel: CURRENT
+      continuous: false
+      # Python packages for the CV parser (utilities/cv_parsing.py). Pinned to the tested major versions.
+      environment:
+        dependencies:
+          - pypdf==7.4.*
+          - python-docx==1.*
+      root_path: ../src/pipelines/cv_files
+      schema: ${resources.schemas.bronze.name}
+      serverless: true
