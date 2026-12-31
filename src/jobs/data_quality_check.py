@@ -32,17 +32,24 @@ checks = {
     "quarantine_project_requests empty": f"SELECT count(*) FROM {SILVER}.quarantine_project_requests",
     "quarantine_skill_events empty": f"SELECT count(*) FROM {SILVER}.quarantine_skill_events",
     "quarantine_hr_snapshots empty": f"SELECT count(*) FROM {SILVER}.quarantine_hr_snapshots",
+    "quarantine_cv_files empty": f"SELECT count(*) FROM {SILVER}.quarantine_cv_files",
+    "quarantine_cv_profile empty": f"SELECT count(*) FROM {SILVER}.quarantine_cv_profile",
 
     # Silver tables must not be empty: an empty table means a pipeline read nothing.
     "silver_assignments has rows": f"SELECT CASE WHEN count(*) = 0 THEN 1 ELSE 0 END FROM {SILVER}.silver_assignments",
     "silver_project_requests has rows": f"SELECT CASE WHEN count(*) = 0 THEN 1 ELSE 0 END FROM {SILVER}.silver_project_requests",
     "silver_skills has rows": f"SELECT CASE WHEN count(*) = 0 THEN 1 ELSE 0 END FROM {SILVER}.silver_skills",
     "silver_employees has rows": f"SELECT CASE WHEN count(*) = 0 THEN 1 ELSE 0 END FROM {SILVER}.silver_employees",
+    "silver_cv_skills has rows": f"SELECT CASE WHEN count(*) = 0 THEN 1 ELSE 0 END FROM {SILVER}.silver_cv_skills",
 
     # SCD2 tables: exactly one current version per key.
     "one current version per employee": f"""
         SELECT count(*) FROM (
             SELECT employee_id FROM {SILVER}.silver_employees
+            WHERE __END_AT IS NULL GROUP BY employee_id HAVING count(*) > 1)""",
+    "one current CV per employee": f"""
+        SELECT count(*) FROM (
+            SELECT employee_id FROM {SILVER}.silver_cv_versions
             WHERE __END_AT IS NULL GROUP BY employee_id HAVING count(*) > 1)""",
     "one current version per assignment": f"""
         SELECT count(*) FROM (
@@ -54,6 +61,15 @@ checks = {
         SELECT count(*) FROM {SILVER}.silver_skills s
         LEFT ANTI JOIN (SELECT employee_id FROM {SILVER}.silver_employees WHERE __END_AT IS NULL) e
         USING (employee_id)""",
+    "CVs belong to known employees": f"""
+        SELECT count(*) FROM (SELECT * FROM {SILVER}.silver_cv_versions WHERE __END_AT IS NULL) c
+        LEFT ANTI JOIN (SELECT employee_id FROM {SILVER}.silver_employees WHERE __END_AT IS NULL) e
+        USING (employee_id)""",
+    # CV skills the lookup could not place in the taxonomy: a few are normal, many mean the
+    # model or the taxonomy drifted. Fails above 2% of all extracted skills.
+    "CV skills mostly matched to the taxonomy": f"""
+        SELECT CASE WHEN count_if(NOT matched) > 0.02 * count(*) THEN count_if(NOT matched) ELSE 0 END
+        FROM {SILVER}.silver_cv_skills""",
     "assignments belong to known employees": f"""
         SELECT count(*) FROM (SELECT * FROM {SILVER}.silver_assignments WHERE __END_AT IS NULL) a
         LEFT ANTI JOIN (SELECT employee_id FROM {SILVER}.silver_employees WHERE __END_AT IS NULL) e

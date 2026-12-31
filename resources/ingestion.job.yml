@@ -2,7 +2,7 @@ resources:
   jobs:
     ingestion:
       name: staffmatch_ingestion
-      description: Runs the entity pipelines one after another (Free Edition allows one active pipeline), then the data quality check. Run after each landing upload.
+      description: Runs the entity pipelines (including CV parsing and extraction) one after another (Free Edition allows one active pipeline), then the data quality check. Run after each landing upload.
       max_concurrent_runs: 1
       queue:
         enabled: true
@@ -33,8 +33,14 @@ resources:
             - task_key: skill_events
           pipeline_task:
             pipeline_id: ${resources.pipelines.hr_snapshots.id}
-        - task_key: data_quality_check
+        # After skill_events: the CV extraction reads silver_skills_taxonomy.
+        - task_key: cv_files
           depends_on:
             - task_key: hr_snapshots
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.cv_files.id}
+        - task_key: data_quality_check
+          depends_on:
+            - task_key: cv_files
           notebook_task:
             notebook_path: ../src/jobs/data_quality_check.py

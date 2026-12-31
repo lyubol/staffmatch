@@ -1,0 +1,6 @@
+# Local development and unit tests (pytest). The pipeline itself gets its packages from
+# the environment in resources/cv_files.pipeline.yml.
+pytest
+pypdf==7.4.*
+python-docx==1.*
+reportlab
