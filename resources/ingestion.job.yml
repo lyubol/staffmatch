@@ -2,7 +2,7 @@ resources:
   jobs:
     ingestion:
       name: staffmatch_ingestion
-      description: Runs the entity pipelines (including CV parsing and extraction) one after another, then the gold pipeline (Free Edition allows one active pipeline), then the data quality check. Run after each landing upload.
+      description: Runs the entity pipelines (including CV parsing and extraction) one after another, then the gold pipeline (Free Edition allows one active pipeline), then the metric views, then the data quality check. Run after each landing upload.
       max_concurrent_runs: 1
       queue:
         enabled: true
@@ -47,8 +47,14 @@ resources:
             - task_key: cv_files
           pipeline_task:
             pipeline_id: ${resources.pipelines.gold_layer.id}
-        - task_key: data_quality_check
+        # Metric views are not bundle resources: this task creates them, after gold.
+        - task_key: metric_views
           depends_on:
             - task_key: gold
+          notebook_task:
+            notebook_path: ../src/jobs/create_metric_views.py
+        - task_key: data_quality_check
+          depends_on:
+            - task_key: metric_views
           notebook_task:
             notebook_path: ../src/jobs/data_quality_check.py
