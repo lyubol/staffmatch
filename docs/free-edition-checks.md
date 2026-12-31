@@ -45,6 +45,7 @@ What works and what does not on Databricks Free Edition for this project, with t
 | 2026-12-31 | Python packages in a serverless pipeline (`environment.dependencies`) | Works | `pypdf` 7.4.2 and `python-docx` installed from pipeline settings (Pipeline environment, Add dependency); bundle YAML `environment: dependencies: [...]`. |
 | 2026-12-31 | Helper module imported from the pipeline root (`from utilities.cv_parsing import ...`) | Works | Both from the workspace folder and after `bundle deploy` (root_path in the bundle files). |
 | 2026-12-31 | `ai_query` inside a pipeline (streaming table, `responseFormat`, `failOnError => false`) | Works | Channel `CURRENT`, no preview channel needed. 100 CVs extracted, 0 errors. |
+| 2026-12-31 | Bundle resource keys across types | Must be unique | A pipeline keyed `gold` clashes with the schema `gold` in `uc.yml` ("multiple resources ... with the same key"). Pipeline key is `gold_layer`. |
 | 2026-12-30 | Git Bash and Volume paths in CLI arguments | Pitfall (local) | Git Bash rewrites an argument starting with `/Volumes/...` to `C:/Program Files/Git/Volumes/...`. Set `MSYS_NO_PATHCONV=1` before such commands. |
 
 ## Still to check (Phase 0 preflight)
