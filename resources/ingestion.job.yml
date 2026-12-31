@@ -2,7 +2,7 @@ resources:
   jobs:
     ingestion:
       name: staffmatch_ingestion
-      description: Runs the entity pipelines (including CV parsing and extraction) one after another (Free Edition allows one active pipeline), then the data quality check. Run after each landing upload.
+      description: Runs the entity pipelines (including CV parsing and extraction) one after another, then the gold pipeline (Free Edition allows one active pipeline), then the data quality check. Run after each landing upload.
       max_concurrent_runs: 1
       queue:
         enabled: true
@@ -14,6 +14,8 @@ resources:
           default: ${resources.schemas.bronze.name}
         - name: silver_schema
           default: ${resources.schemas.silver.name}
+        - name: gold_schema
+          default: ${resources.schemas.gold.name}
       tasks:
         - task_key: assignments
           pipeline_task:
@@ -39,8 +41,14 @@ resources:
             - task_key: hr_snapshots
           pipeline_task:
             pipeline_id: ${resources.pipelines.cv_files.id}
-        - task_key: data_quality_check
+        # Gold reads the silver tables of all entity pipelines, so it runs last.
+        - task_key: gold
           depends_on:
             - task_key: cv_files
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.gold_layer.id}
+        - task_key: data_quality_check
+          depends_on:
+            - task_key: gold
           notebook_task:
             notebook_path: ../src/jobs/data_quality_check.py

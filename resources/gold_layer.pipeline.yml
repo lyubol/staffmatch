@@ -1,0 +1,15 @@
+resources:
+  pipelines:
+    gold_layer:
+      name: staffmatch_gold
+      configuration:
+        "silver_schema": "${resources.schemas.silver.name}"
+      libraries:
+        - glob:
+            include: ../src/pipelines/gold/transformations/**
+      catalog: ${var.catalog}
+      channel: CURRENT
+      continuous: false
+      root_path: ../src/pipelines/gold
+      schema: ${resources.schemas.gold.name}
+      serverless: true
