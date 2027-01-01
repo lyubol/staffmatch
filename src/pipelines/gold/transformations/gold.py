@@ -42,7 +42,36 @@ def current_cv_skills():
 
 @dp.materialized_view(
     name = "gold_employee_360",
-    comment = "One row per employee (current HR record, leavers included): HR attributes, HR skills, skills from the current CV, current CV profile and the assignments active today. The single place to look up a person."
+    comment = "One row per employee (current HR record, leavers included): HR attributes, HR skills, skills from the current CV, current CV profile and the assignments active today. The single place to look up a person.",
+    schema = """
+        employee_id STRING NOT NULL COMMENT 'Employee ID, e.g. E0042. Primary key.',
+        first_name STRING COMMENT 'First name (personal data).',
+        last_name STRING COMMENT 'Last name (personal data).',
+        email STRING COMMENT 'Work email (personal data).',
+        grade STRING COMMENT 'Current grade: Analyst, Consultant, Senior Consultant, Manager, Senior Manager, Director.',
+        region STRING COMMENT 'Office region: London, Manchester, Edinburgh or Dublin.',
+        practice STRING COMMENT 'Practice the employee belongs to.',
+        manager_id STRING COMMENT 'Employee ID of the line manager; empty for directors.',
+        employment_type STRING COMMENT 'permanent or contractor.',
+        day_rate INT COMMENT 'Day rate in GBP, contractors only.',
+        status STRING COMMENT 'active or leaver.',
+        start_date DATE COMMENT 'Employment start date.',
+        end_date DATE COMMENT 'Employment end date; empty unless leaving.',
+        hr_record_since STRING COMMENT 'HR snapshot (yyyyMMdd) from which the current HR record is valid.',
+        hr_skills ARRAY<STRUCT<skill: STRING, level: INT, years: INT, skill_category: STRING>> COMMENT 'Skills recorded by HR, with level 1 to 5 and years.',
+        cv_skills ARRAY<STRUCT<skill: STRING, years: INT>> COMMENT 'Taxonomy skills found in the current CV; years only where the CV states them.',
+        current_cv_date DATE COMMENT 'Date of the current CV version.',
+        current_cv_version INT COMMENT 'Version of the current CV on that date.',
+        cv_title STRING COMMENT 'Current job title according to the CV.',
+        cv_total_years INT COMMENT 'Total years of experience according to the CV.',
+        cv_certifications ARRAY<STRUCT<name: STRING, year: INT>> COMMENT 'Certifications listed in the current CV.',
+        allocated_fte_today DECIMAL(4,2) COMMENT 'FTE booked on confirmed or planned assignments today.',
+        active_assignments ARRAY<STRUCT<project_id: STRING, project_name: STRING, client: STRING, role: STRING, fte: DECIMAL(3,2), status: STRING, end_date: DATE>> COMMENT 'Assignments active today.',
+        on_leave_today BOOLEAN COMMENT 'True if the employee is on leave today.',
+        hr_skill_count INT COMMENT 'Number of HR skills.',
+        cv_skill_count INT COMMENT 'Number of skills found in the current CV.',
+        CONSTRAINT gold_employee_360_pk PRIMARY KEY (employee_id)
+    """
 )
 def gold_employee_360():
     hr_skills = (
@@ -113,7 +142,24 @@ def overlap_workdays(start_col, end_col, week_start_col):
 
 @dp.materialized_view(
     name = "gold_weekly_capacity",
-    comment = "One row per employee per week for the next 26 weeks (from the Monday of the current week): allocated FTE (confirmed plus planned assignments), leave, available FTE and an overbooked flag (assignments alone above 1 FTE). Weeks are weighted by working days, so an assignment or leave covering 2 of 5 days counts 0.4 of its FTE. Not employed (before start or after end date) means 0 available."
+    comment = "One row per employee per week for the next 26 weeks (from the Monday of the current week): allocated FTE (confirmed plus planned assignments), leave, available FTE and an overbooked flag (assignments alone above 1 FTE). Weeks are weighted by working days, so an assignment or leave covering 2 of 5 days counts 0.4 of its FTE. Not employed (before start or after end date) means 0 available.",
+    schema = """
+        employee_id STRING NOT NULL COMMENT 'Employee ID. Part of the primary key; references gold_employee_360.',
+        week_start DATE NOT NULL COMMENT 'Monday of the week. Part of the primary key.',
+        grade STRING COMMENT 'Current grade of the employee.',
+        region STRING COMMENT 'Office region of the employee.',
+        practice STRING COMMENT 'Practice of the employee.',
+        employment_type STRING COMMENT 'permanent or contractor.',
+        employed BOOLEAN COMMENT 'True if employed in this week (started and not yet left).',
+        allocated_fte DECIMAL(4,2) COMMENT 'FTE booked this week: confirmed plus planned assignments, weighted by working days.',
+        confirmed_fte DECIMAL(4,2) COMMENT 'Confirmed part of allocated_fte.',
+        planned_fte DECIMAL(4,2) COMMENT 'Planned (not yet confirmed) part of allocated_fte.',
+        leave_fte DECIMAL(4,2) COMMENT 'FTE lost to leave this week.',
+        available_fte DECIMAL(4,2) COMMENT 'Free FTE: 1 minus allocated minus leave, at least 0; 0 when not employed.',
+        overbooked BOOLEAN COMMENT 'True if assignments alone exceed 1 FTE.',
+        CONSTRAINT gold_weekly_capacity_pk PRIMARY KEY (employee_id, week_start),
+        CONSTRAINT gold_weekly_capacity_employee_fk FOREIGN KEY (employee_id) REFERENCES gold_employee_360
+    """
 )
 def gold_weekly_capacity():
     weeks = spark.range(1).select(
@@ -123,7 +169,10 @@ def gold_weekly_capacity():
             expr("INTERVAL 7 DAYS"),
         )).alias("week_start")
     )
-    people = current_employees().select(
+    # Employees come from gold_employee_360 (the current employees), not from silver directly.
+    # That makes the dependency explicit, so Lakeflow builds gold_employee_360 and its primary
+    # key first; the foreign key below needs that key to exist.
+    people = spark.read.table("gold_employee_360").select(
         "employee_id", "grade", "region", "practice", "employment_type", "status", "start_date", "end_date"
     )
     grid = people.crossJoin(weeks)
@@ -172,7 +221,19 @@ def gold_weekly_capacity():
 
 @dp.materialized_view(
     name = "gold_skill_conflicts",
-    comment = "Skills where the current CV and HR disagree, one row per employee and skill: cv_only (the CV claims a skill HR has not recorded) or hr_only (HR records a skill the CV does not mention). Input for HR follow-up and a trust signal for matching."
+    comment = "Skills where the current CV and HR disagree, one row per employee and skill: cv_only (the CV claims a skill HR has not recorded) or hr_only (HR records a skill the CV does not mention). Input for HR follow-up and a trust signal for matching.",
+    schema = """
+        employee_id STRING NOT NULL COMMENT 'Employee ID. Part of the primary key; references gold_employee_360.',
+        skill STRING NOT NULL COMMENT 'Canonical skill name from the taxonomy. Part of the primary key.',
+        conflict_type STRING COMMENT 'cv_only: the CV claims a skill HR has not recorded. hr_only: HR records a skill the CV does not mention.',
+        hr_level INT COMMENT 'HR level 1 to 5; empty for cv_only.',
+        hr_years INT COMMENT 'HR years of use; empty for cv_only.',
+        cv_years INT COMMENT 'Years stated in the CV; empty for hr_only or when the CV gives none.',
+        cv_as_written STRING COMMENT 'The CV wording for the skill; empty for hr_only.',
+        cv_date DATE COMMENT 'Date of the CV version compared; empty for hr_only.',
+        CONSTRAINT gold_skill_conflicts_pk PRIMARY KEY (employee_id, skill),
+        CONSTRAINT gold_skill_conflicts_employee_fk FOREIGN KEY (employee_id) REFERENCES gold_employee_360
+    """
 )
 def gold_skill_conflicts():
     hr = silver("silver_skills").select("employee_id", "skill", col("level").alias("hr_level"), col("years").alias("hr_years"))
@@ -180,6 +241,9 @@ def gold_skill_conflicts():
     return (
         hr.join(cv, ["employee_id", "skill"], "full_outer")
         .where(col("hr_level").isNull() | col("cv_date").isNull())
+        # Only current employees, read from gold_employee_360: keeps the foreign key valid and
+        # makes Lakeflow build gold_employee_360 (and its primary key) first.
+        .join(spark.read.table("gold_employee_360").select("employee_id"), "employee_id", "left_semi")
         .select(
             "employee_id", "skill",
             when(col("hr_level").isNull(), lit("cv_only")).otherwise(lit("hr_only")).alias("conflict_type"),
@@ -192,7 +256,17 @@ def gold_skill_conflicts():
 
 @dp.materialized_view(
     name = "gold_skill_supply",
-    comment = "One row per skill: active employees with the skill in HR, average level, and their free capacity over the next 4 weeks. Supply side of supply and demand; demand (skills asked for in project requests) is added when requests are extracted in Phase 6."
+    comment = "One row per skill: active employees with the skill in HR, average level, and their free capacity over the next 4 weeks. Supply side of supply and demand; demand (skills asked for in project requests) is added when requests are extracted in Phase 6.",
+    schema = """
+        skill STRING NOT NULL COMMENT 'Canonical skill name from the taxonomy. Primary key.',
+        skill_category STRING COMMENT 'Taxonomy category of the skill.',
+        employees BIGINT COMMENT 'Active employees with this skill in HR.',
+        employees_level_4_plus BIGINT COMMENT 'Active employees with this skill at level 4 or 5.',
+        available_fte_next_4_weeks DECIMAL(15,2) COMMENT 'Sum of their average free FTE over the next 4 weeks.',
+        employees_half_free_next_4_weeks BIGINT COMMENT 'Employees with this skill who are at least half free over the next 4 weeks.',
+        avg_level DOUBLE COMMENT 'Average HR level of employees with this skill.',
+        CONSTRAINT gold_skill_supply_pk PRIMARY KEY (skill)
+    """
 )
 def gold_skill_supply():
     active = current_employees().where("status = 'active'").select("employee_id")
