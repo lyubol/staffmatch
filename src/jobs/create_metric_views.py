@@ -1,8 +1,8 @@
 # Databricks notebook source
 # MAGIC %md
-# MAGIC # Metric views
+# MAGIC # Metric views and gold tags
 # MAGIC
-# MAGIC Creates or replaces the metric views on the gold tables. Run by the `ingestion` job after
+# MAGIC Creates or replaces the metric views on the gold tables, and sets the gold tables' tags. Run by the `ingestion` job after
 # MAGIC the gold pipeline and before the data quality check; safe to re-run (CREATE OR REPLACE).
 # MAGIC Metric views are not bundle resources, so this task is how they get into every target.
 # MAGIC
@@ -96,3 +96,18 @@ $$
 # Smoke test: fails the task if the view cannot be queried.
 spark.sql(f"SELECT MEASURE(available_fte) AS available_fte FROM {GOLD}.capacity_metrics").show()
 print("capacity_metrics created and queryable.")
+
+# COMMAND ----------
+
+# Tags on the gold tables. Set on every run, so they come back after a full refresh.
+GOLD_TABLES = ["gold_employee_360", "gold_weekly_capacity", "gold_skill_conflicts", "gold_skill_supply"]
+
+for table in GOLD_TABLES:
+    spark.sql(f"ALTER TABLE {GOLD}.{table} SET TAGS ('domain' = 'staffing', 'layer' = 'gold')")
+
+# Personal data and confidential pay, so access and masking can be decided per column later.
+for column in ["first_name", "last_name", "email"]:
+    spark.sql(f"ALTER TABLE {GOLD}.gold_employee_360 ALTER COLUMN {column} SET TAGS ('pii' = 'true')")
+spark.sql(f"ALTER TABLE {GOLD}.gold_employee_360 ALTER COLUMN day_rate SET TAGS ('sensitivity' = 'confidential')")
+
+print("Tags set on", ", ".join(GOLD_TABLES))
